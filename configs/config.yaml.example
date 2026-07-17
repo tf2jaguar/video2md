@@ -1,0 +1,25 @@
+asr:
+  model: Qwen/Qwen3-ASR-0.6B
+  language: auto
+
+paths:
+  output_dir: ./data/transcripts
+  cache_dir: ./data/audio_cache
+  venv_path: ./.video2md_venv
+
+env:
+  use_hf_mirror: true
+  hf_endpoint: https://hf-mirror.com
+  auto_install: true
+  auto_install_python_packages: true
+
+llm:
+  enabled: true
+  api_key: ""
+  base_url: ""
+  model: ""
+  processed_suffix: _optimized
+  timeout_seconds: 300
+
+download:
+  retry_times: 1

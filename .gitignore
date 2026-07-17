@@ -1,0 +1,11 @@
+.idea
+.gocache/
+.gomodcache/
+.video2md_venv/
+.youtube_asr_venv/
+data/
+youtube_asr_cache/
+youtube_transcripts/
+configs/config.yaml
+dist
+
