@@ -10,10 +10,12 @@ import (
 type Platform string
 
 const (
-	PlatformYouTube Platform = "youtube"
-	PlatformLocal   Platform = "local"
-	PlatformDouyin  Platform = "douyin"
-	PlatformUnknown Platform = "unknown"
+	PlatformYouTube  Platform = "youtube"
+	PlatformLocal    Platform = "local"
+	PlatformDouyin   Platform = "douyin"
+	PlatformTikTok   Platform = "tiktok"
+	PlatformBilibili Platform = "bilibili"
+	PlatformUnknown  Platform = "unknown"
 )
 
 type Input struct {
@@ -29,7 +31,7 @@ type Task struct {
 
 type AudioState struct {
 	CacheHit         bool
-	DirectAudioOK    bool
+	AudioReady       bool
 	AudioPath        string
 	IntermediatePath string
 	Language         string

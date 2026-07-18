@@ -23,3 +23,28 @@ llm:
 
 download:
   retry_times: 1
+  yt_dlp:
+    impersonate: chrome
+    proxy: ""
+    socket_timeout_seconds: 30
+    concurrent_fragments: 4
+    no_playlist: true
+    cookies:
+      douyin:
+        mode: none # none | file | browser
+        file: ""
+        browser: chrome
+        profile: ""
+        browser_fallback: false
+      tiktok:
+        mode: none
+        file: ""
+        browser: chrome
+        profile: ""
+        browser_fallback: false
+      default:
+        mode: none
+        file: ""
+        browser: ""
+        profile: ""
+        browser_fallback: false

@@ -27,13 +27,13 @@ var mainNodeStyles = map[string]NodeStyle{
 }
 
 var audioSubNodeStyles = map[string]NodeStyle{
+	subgraphs.NodeResolveSource:     {Label: "yt-dlp 解析资源与元数据", Shape: "rectangle"},
 	subgraphs.NodeAudioCacheCheck:   {Label: "音频缓存校验", Shape: "rectangle"},
 	subgraphs.NodeReadCacheMetadata: {Label: "读取缓存元数据", Shape: "rectangle"},
-	subgraphs.NodePlatformRoute:     {Label: "平台适配器路由", Shape: "rectangle"},
-	subgraphs.NodeDirectAudio:       {Label: "模式1: 直接提取音频", Shape: "rectangle"},
-	subgraphs.NodeFallbackVideo:     {Label: "模式2: 下载完整视频", Shape: "rectangle"},
+	subgraphs.NodeAcquireAudio:      {Label: "yt-dlp 获取完整音轨", Shape: "rectangle"},
+	subgraphs.NodeFallbackVideo:     {Label: "异常降级: 下载完整视频", Shape: "rectangle"},
 	subgraphs.NodeFormatAudio:       {Label: "统一转MP3格式", Shape: "rectangle"},
-	subgraphs.NodeExtractMetadata:   {Label: "提取视频元数据", Shape: "rectangle"},
+	subgraphs.NodeWriteMetadata:     {Label: "写入元数据缓存", Shape: "rectangle"},
 }
 
 const composeSTART = "start"
@@ -79,34 +79,34 @@ func AudioSubGraphMermaid() string {
 	b.WriteString("```mermaid\n")
 	b.WriteString("graph TD\n")
 	b.WriteString("    %% 音频获取子图\n")
+	b.WriteString(fmt.Sprintf("    %s[%s]\n", subgraphs.NodeResolveSource, audioSubNodeStyles[subgraphs.NodeResolveSource].Label))
 	b.WriteString(fmt.Sprintf("    %s[%s]\n", subgraphs.NodeAudioCacheCheck, audioSubNodeStyles[subgraphs.NodeAudioCacheCheck].Label))
 	b.WriteString(fmt.Sprintf("    %s[%s]\n", subgraphs.NodeReadCacheMetadata, audioSubNodeStyles[subgraphs.NodeReadCacheMetadata].Label))
-	b.WriteString(fmt.Sprintf("    %s[%s]\n", subgraphs.NodePlatformRoute, audioSubNodeStyles[subgraphs.NodePlatformRoute].Label))
-	b.WriteString(fmt.Sprintf("    %s[%s]\n", subgraphs.NodeDirectAudio, audioSubNodeStyles[subgraphs.NodeDirectAudio].Label))
+	b.WriteString(fmt.Sprintf("    %s[%s]\n", subgraphs.NodeAcquireAudio, audioSubNodeStyles[subgraphs.NodeAcquireAudio].Label))
 	b.WriteString(fmt.Sprintf("    %s[%s]\n", subgraphs.NodeFallbackVideo, audioSubNodeStyles[subgraphs.NodeFallbackVideo].Label))
 	b.WriteString(fmt.Sprintf("    %s[%s]\n", subgraphs.NodeFormatAudio, audioSubNodeStyles[subgraphs.NodeFormatAudio].Label))
-	b.WriteString(fmt.Sprintf("    %s[%s]\n", subgraphs.NodeExtractMetadata, audioSubNodeStyles[subgraphs.NodeExtractMetadata].Label))
+	b.WriteString(fmt.Sprintf("    %s[%s]\n", subgraphs.NodeWriteMetadata, audioSubNodeStyles[subgraphs.NodeWriteMetadata].Label))
 
 	b.WriteString("\n    %% 边\n")
-	b.WriteString("    SUB_START --> audio_cache_check\n")
+	b.WriteString("    SUB_START --> resolve_source\n")
+	b.WriteString("    resolve_source --> audio_cache_check\n")
 	b.WriteString("    audio_cache_check -->|缓存命中| audio_read_cache_metadata\n")
-	b.WriteString("    audio_cache_check -->|缓存未命中| platform_route\n")
+	b.WriteString("    audio_cache_check -->|缓存未命中| acquire_audio\n")
 	b.WriteString("    audio_read_cache_metadata --> SUB_END\n")
-	b.WriteString("    platform_route --> direct_audio_download\n")
-	b.WriteString("    direct_audio_download -->|成功| format_audio\n")
-	b.WriteString("    direct_audio_download -->|失败| fallback_video_extract\n")
+	b.WriteString("    acquire_audio -->|成功| format_audio\n")
+	b.WriteString("    acquire_audio -->|异常失败| fallback_video_extract\n")
 	b.WriteString("    fallback_video_extract --> format_audio\n")
-	b.WriteString("    format_audio --> extract_metadata\n")
-	b.WriteString("    extract_metadata --> SUB_END\n")
+	b.WriteString("    format_audio --> write_metadata\n")
+	b.WriteString("    write_metadata --> SUB_END\n")
 
 	b.WriteString("\n    %% 样式\n")
+	b.WriteString(fmt.Sprintf("    style %s fill:#e3f2fd,stroke:#1565c0\n", subgraphs.NodeResolveSource))
 	b.WriteString(fmt.Sprintf("    style %s fill:#fff9c4,stroke:#fbc02d\n", subgraphs.NodeAudioCacheCheck))
 	b.WriteString(fmt.Sprintf("    style %s fill:#f5f5f5,stroke:#9e9e9e\n", subgraphs.NodeReadCacheMetadata))
-	b.WriteString(fmt.Sprintf("    style %s fill:#e3f2fd,stroke:#1565c0\n", subgraphs.NodePlatformRoute))
-	b.WriteString(fmt.Sprintf("    style %s fill:#e8f5e9,stroke:#388e3c\n", subgraphs.NodeDirectAudio))
+	b.WriteString(fmt.Sprintf("    style %s fill:#e8f5e9,stroke:#388e3c\n", subgraphs.NodeAcquireAudio))
 	b.WriteString(fmt.Sprintf("    style %s fill:#ffebee,stroke:#d32f2f\n", subgraphs.NodeFallbackVideo))
 	b.WriteString(fmt.Sprintf("    style %s fill:#e8f5e9,stroke:#388e3c\n", subgraphs.NodeFormatAudio))
-	b.WriteString(fmt.Sprintf("    style %s fill:#f3e5f5,stroke:#7b1fa2\n", subgraphs.NodeExtractMetadata))
+	b.WriteString(fmt.Sprintf("    style %s fill:#f3e5f5,stroke:#7b1fa2\n", subgraphs.NodeWriteMetadata))
 	b.WriteString("```\n")
 	return b.String()
 }

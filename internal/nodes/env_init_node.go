@@ -63,10 +63,13 @@ func InitEnvironment(ctx context.Context, in *graph.Context) (*graph.Context, er
 			if err := service.RunCommand(ctx, "", python, "-m", "pip", "install", "--upgrade", "pip", "-q"); err != nil {
 				return nil, err
 			}
-			if err := service.RunCommand(ctx, "", python, "-m", "pip", "install", "yt-dlp", "mlx-qwen3-asr", "httpx[socks]", "-q"); err != nil {
+			if err := service.RunCommand(ctx, "", python, "-m", "pip", "install", "--pre", "yt-dlp[default,curl-cffi]", "mlx-qwen3-asr", "httpx[socks]", "-q"); err != nil {
 				return nil, err
 			}
 		}
+	}
+	if _, err := exec.LookPath("deno"); err != nil && out.Task.Platform == graph.PlatformYouTube {
+		out.AddWarning("未找到 Deno；最新 yt-dlp 完整 YouTube 支持建议安装 Deno 或其他受支持的 JavaScript Runtime")
 	}
 
 	return out, nil

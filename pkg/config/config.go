@@ -44,7 +44,31 @@ type LLMConfig struct {
 }
 
 type DownloadConfig struct {
-	RetryTimes int `yaml:"retry_times"`
+	RetryTimes int         `yaml:"retry_times"`
+	YTDLP      YTDLPConfig `yaml:"yt_dlp"`
+}
+
+type YTDLPConfig struct {
+	Impersonate          string             `yaml:"impersonate"`
+	Proxy                string             `yaml:"proxy"`
+	SocketTimeoutSeconds int                `yaml:"socket_timeout_seconds"`
+	ConcurrentFragments  int                `yaml:"concurrent_fragments"`
+	NoPlaylist           bool               `yaml:"no_playlist"`
+	Cookies              YTDLPCookiesConfig `yaml:"cookies"`
+}
+
+type YTDLPCookiesConfig struct {
+	Douyin  CookieConfig `yaml:"douyin"`
+	TikTok  CookieConfig `yaml:"tiktok"`
+	Default CookieConfig `yaml:"default"`
+}
+
+type CookieConfig struct {
+	Mode            string `yaml:"mode"`
+	File            string `yaml:"file"`
+	Browser         string `yaml:"browser"`
+	Profile         string `yaml:"profile"`
+	BrowserFallback bool   `yaml:"browser_fallback"`
 }
 
 func Default() Config {
@@ -71,6 +95,17 @@ func Default() Config {
 		},
 		Download: DownloadConfig{
 			RetryTimes: 1,
+			YTDLP: YTDLPConfig{
+				Impersonate:          "chrome",
+				SocketTimeoutSeconds: 30,
+				ConcurrentFragments:  4,
+				NoPlaylist:           true,
+				Cookies: YTDLPCookiesConfig{
+					Douyin:  CookieConfig{Mode: "none", Browser: "chrome"},
+					TikTok:  CookieConfig{Mode: "none", Browser: "chrome"},
+					Default: CookieConfig{Mode: "none"},
+				},
+			},
 		},
 	}
 }
@@ -125,10 +160,58 @@ func applyEnv(cfg *Config) {
 	if v := os.Getenv("LLM_MODEL"); v != "" {
 		cfg.LLM.Model = v
 	}
+	if v := os.Getenv("YTDLP_IMPERSONATE"); v != "" {
+		cfg.Download.YTDLP.Impersonate = v
+	}
+	if v := os.Getenv("YTDLP_PROXY"); v != "" {
+		cfg.Download.YTDLP.Proxy = v
+	}
+	if v := os.Getenv("YTDLP_SOCKET_TIMEOUT_SECONDS"); v != "" {
+		cfg.Download.YTDLP.SocketTimeoutSeconds = parseInt(v, cfg.Download.YTDLP.SocketTimeoutSeconds)
+	}
+	if v := os.Getenv("YTDLP_CONCURRENT_FRAGMENTS"); v != "" {
+		cfg.Download.YTDLP.ConcurrentFragments = parseInt(v, cfg.Download.YTDLP.ConcurrentFragments)
+	}
+	applyCookieEnv(&cfg.Download.YTDLP.Cookies.Douyin, "DOUYIN")
+	applyCookieEnv(&cfg.Download.YTDLP.Cookies.TikTok, "TIKTOK")
+}
+
+func applyCookieEnv(cookie *CookieConfig, prefix string) {
+	modeSet := false
+	if v := os.Getenv(prefix + "_COOKIE_MODE"); v != "" {
+		cookie.Mode = v
+		modeSet = true
+	}
+	if v := os.Getenv(prefix + "_COOKIE_FILE"); v != "" {
+		cookie.File = v
+		if !modeSet {
+			cookie.Mode = "file"
+		}
+	}
+	if v := os.Getenv(prefix + "_COOKIES_FROM_BROWSER"); v != "" {
+		cookie.Browser = v
+		if !modeSet && cookie.File == "" {
+			cookie.Mode = "browser"
+		}
+	}
+	if v := os.Getenv(prefix + "_BROWSER_PROFILE"); v != "" {
+		cookie.Profile = v
+	}
+	if v := os.Getenv(prefix + "_BROWSER_FALLBACK"); v != "" {
+		cookie.BrowserFallback = parseBool(v, cookie.BrowserFallback)
+	}
 }
 
 func parseBool(value string, fallback bool) bool {
 	parsed, err := strconv.ParseBool(value)
+	if err != nil {
+		return fallback
+	}
+	return parsed
+}
+
+func parseInt(value string, fallback int) int {
+	parsed, err := strconv.Atoi(value)
 	if err != nil {
 		return fallback
 	}

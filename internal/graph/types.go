@@ -26,13 +26,13 @@ type MainNodes struct {
 }
 
 type AudioNodes struct {
+	ResolveSource           NodeFunc
 	CheckAudioCache         NodeFunc
 	ReadAudioCacheMetadata  NodeFunc
-	RoutePlatformAdapter    NodeFunc
-	DownloadDirectAudio     NodeFunc
+	AcquireAudio            NodeFunc
 	DownloadVideoAndExtract NodeFunc
 	FormatAudioToMP3        NodeFunc
-	ExtractVideoMetadata    NodeFunc
+	WriteAudioMetadata      NodeFunc
 }
 
 type RetryableError struct {

@@ -13,6 +13,14 @@ type Request struct {
 	ResourceID string
 	TargetPath string
 	Language   string
+	Metadata   graph.Metadata
+}
+
+type ResolvedMedia struct {
+	Platform     graph.Platform
+	ResourceID   string
+	CanonicalURL string
+	Metadata     graph.Metadata
 }
 
 type AudioResult struct {
@@ -26,20 +34,17 @@ type VideoResult struct {
 }
 
 type Adapter interface {
+	Resolve(ctx context.Context, req Request) (ResolvedMedia, error)
 	FetchAudio(ctx context.Context, req Request) (AudioResult, error)
 	FetchVideo(ctx context.Context, req Request) (VideoResult, error)
 }
 
 func New(platform graph.Platform, cfg config.Config) (Adapter, error) {
 	switch platform {
-	case graph.PlatformYouTube, graph.PlatformUnknown:
-		return NewYouTube(cfg), nil
-	case graph.PlatformDouyin:
-		return NewDouyin(cfg), nil
 	case graph.PlatformLocal:
 		return NewLocal(cfg), nil
 	default:
-		return nil, ErrUnsupportedPlatform{Platform: string(platform)}
+		return NewYTDLP(cfg), nil
 	}
 }
 

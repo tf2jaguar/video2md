@@ -16,6 +16,8 @@ import (
 var (
 	youtubeWatchRE = regexp.MustCompile(`[?&]v=([a-zA-Z0-9_-]+)`)
 	youtubeShortRE = regexp.MustCompile(`youtu\.be/([a-zA-Z0-9_-]+)`)
+	remoteURLRE    = regexp.MustCompile(`https?://[^\s]+`)
+	shortVideoIDRE = regexp.MustCompile(`/(?:video|note|slides|photo)/(\d+)`)
 )
 
 func MainNodeSet() graph.MainNodes {
@@ -30,13 +32,13 @@ func MainNodeSet() graph.MainNodes {
 
 func AudioNodeSet() graph.AudioNodes {
 	return graph.AudioNodes{
+		ResolveSource:           ResolveSource,
 		CheckAudioCache:         CheckAudioCache,
 		ReadAudioCacheMetadata:  ReadAudioCacheMetadata,
-		RoutePlatformAdapter:    RoutePlatformAdapter,
-		DownloadDirectAudio:     DownloadDirectAudio,
+		AcquireAudio:            AcquireAudio,
 		DownloadVideoAndExtract: DownloadVideoAndExtractAudio,
 		FormatAudioToMP3:        FormatAudioToMP3,
-		ExtractVideoMetadata:    ExtractVideoMetadata,
+		WriteAudioMetadata:      WriteAudioMetadata,
 	}
 }
 
@@ -60,6 +62,9 @@ func ParseInput(_ context.Context, in *graph.Context) (*graph.Context, error) {
 		return out, nil
 	}
 
+	source = extractRemoteURL(source)
+	out.Input.Source = source
+
 	parsed, err := url.Parse(source)
 	if err != nil || parsed.Scheme == "" || parsed.Host == "" {
 		return nil, fmt.Errorf("unsupported input source: %s", source)
@@ -70,13 +75,27 @@ func ParseInput(_ context.Context, in *graph.Context) (*graph.Context, error) {
 	case strings.Contains(host, "youtube.com") || strings.Contains(host, "youtu.be"):
 		id := extractYouTubeID(source)
 		if id == "" {
-			return nil, fmt.Errorf("unable to parse YouTube video id from %s", source)
+			id = service.StableID(source)
 		}
 		out.Task.Platform = graph.PlatformYouTube
 		out.Task.ResourceID = id
 		out.Task.CanonicalURL = source
 	case strings.Contains(host, "douyin.com"):
 		out.Task.Platform = graph.PlatformDouyin
+		out.Task.ResourceID = extractShortVideoID(source)
+		if out.Task.ResourceID == "" {
+			out.Task.ResourceID = service.StableID(source)
+		}
+		out.Task.CanonicalURL = source
+	case strings.Contains(host, "tiktok.com"):
+		out.Task.Platform = graph.PlatformTikTok
+		out.Task.ResourceID = extractShortVideoID(source)
+		if out.Task.ResourceID == "" {
+			out.Task.ResourceID = service.StableID(source)
+		}
+		out.Task.CanonicalURL = source
+	case strings.Contains(host, "bilibili.com") || strings.Contains(host, "b23.tv"):
+		out.Task.Platform = graph.PlatformBilibili
 		out.Task.ResourceID = service.StableID(source)
 		out.Task.CanonicalURL = source
 	default:
@@ -86,6 +105,22 @@ func ParseInput(_ context.Context, in *graph.Context) (*graph.Context, error) {
 	}
 
 	return out, nil
+}
+
+func extractRemoteURL(source string) string {
+	match := remoteURLRE.FindString(source)
+	if match == "" {
+		return source
+	}
+	return strings.TrimRight(match, `，。；！？、【】《》"'`)
+}
+
+func extractShortVideoID(source string) string {
+	match := shortVideoIDRE.FindStringSubmatch(source)
+	if len(match) == 2 {
+		return match[1]
+	}
+	return ""
 }
 
 func extractYouTubeID(source string) string {

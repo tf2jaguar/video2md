@@ -28,10 +28,21 @@ func RunCommand(ctx context.Context, dir, name string, args ...string) error {
 }
 
 func CommandOutput(ctx context.Context, dir, name string, args ...string) (string, error) {
+	return commandOutput(ctx, dir, name, true, args...)
+}
+
+// CommandOutputSensitive captures command output for the caller but never
+// copies it into logs. Use it for commands whose stdout/stderr may contain
+// cookies, signed URLs, access tokens or other transient credentials.
+func CommandOutputSensitive(ctx context.Context, dir, name string, args ...string) (string, error) {
+	return commandOutput(ctx, dir, name, false, args...)
+}
+
+func commandOutput(ctx context.Context, dir, name string, logOutput bool, args ...string) (string, error) {
 	started := time.Now()
 	logger.FromContext(ctx).Info("command start", map[string]any{
 		"command": name,
-		"args":    args,
+		"args":    redactCommandArgs(args),
 		"dir":     dir,
 	})
 	cmd := exec.CommandContext(ctx, name, args...)
@@ -51,13 +62,13 @@ func CommandOutput(ctx context.Context, dir, name string, args ...string) (strin
 	}
 	if err != nil {
 		fields["error"] = err.Error()
-		if strings.TrimSpace(output) != "" {
+		if logOutput && strings.TrimSpace(output) != "" {
 			fields["output_tail"] = outputTail(output)
 		}
 		logger.FromContext(ctx).Error("command error", fields)
 		return output, err
 	}
-	if strings.TrimSpace(output) != "" {
+	if logOutput && strings.TrimSpace(output) != "" {
 		fields["output_tail"] = outputTail(output)
 	}
 	logger.FromContext(ctx).Info("command end", fields)
@@ -69,7 +80,7 @@ func RunCommandStreaming(ctx context.Context, dir, name string, args ...string) 
 	log := logger.FromContext(ctx)
 	log.Info("command start", map[string]any{
 		"command": name,
-		"args":    args,
+		"args":    redactCommandArgs(args),
 		"dir":     dir,
 		"mode":    "stream",
 	})
