@@ -296,12 +296,18 @@ LLM 调用失败时会保留原始转写，并以 warning 形式返回，不影�
 以 Douyin 作品为例：
 
 ```text
-data/audio_cache/douyin_<resourceID>.mp4
-data/audio_cache/douyin_<resourceID>.mp3
-data/audio_cache/douyin_<resourceID>.metadata.json
-data/transcripts/douyin_<resourceID>.txt
-data/transcripts/douyin_<resourceID>_optimized.md
+data/audio_cache/dy_<resourceID>.mp4
+data/audio_cache/dy_<resourceID>.mp3
+data/audio_cache/dy_<resourceID>.metadata.json
+data/transcripts/dy_<resourceID>.txt
+data/transcripts/dy_<resourceID>_<LLM生成的一级标题>.md
 ```
+
+LLM 优化文件使用结果中的第一个一级标题命名。例如一级标题为
+`2024年上半年中国经济数据深度分析` 时，最终文件名为
+`ytb_<resourceID>_2024年上半年中国经济数据深度分析.md`。不适合文件名的字符会替换为 `-`。
+
+文件名前缀使用平台简写：YouTube 为 `ytb`，抖音为 `dy`，其他平台保留原平台名。
 
 视频保留策略：
 

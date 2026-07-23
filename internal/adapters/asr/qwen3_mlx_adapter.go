@@ -30,7 +30,7 @@ func (a *Qwen3MLX) Transcribe(ctx context.Context, req Request) (Result, error) 
 	if err := os.MkdirAll(filepath.Dir(req.OutputPath), 0o755); err != nil {
 		return Result{}, err
 	}
-	workDir := filepath.Join(a.cfg.Paths.CacheDir, "asr_workspaces", req.Platform+"_"+req.ResourceID)
+	workDir := filepath.Join(a.cfg.Paths.CacheDir, "asr_workspaces", service.PlatformPrefix(req.Platform)+"_"+req.ResourceID)
 	if err := os.MkdirAll(workDir, 0o755); err != nil {
 		return Result{}, err
 	}

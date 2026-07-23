@@ -22,8 +22,8 @@ func TestDouyinCacheRequiresMP3AndMP4(t *testing.T) {
 			ResourceID: "douyin-test",
 		},
 	}
-	mp3 := filepath.Join(dir, "douyin_douyin-test.mp3")
-	mp4 := filepath.Join(dir, "douyin_douyin-test.mp4")
+	mp3 := filepath.Join(dir, "dy_douyin-test.mp3")
+	mp4 := filepath.Join(dir, "dy_douyin-test.mp4")
 	if err := os.WriteFile(mp3, []byte("mp3"), 0o644); err != nil {
 		t.Fatal(err)
 	}
