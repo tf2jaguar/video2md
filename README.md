@@ -2,6 +2,15 @@
 
 基于 Eino Graph 的多平台视频转写工作流。项目使用 yt-dlp 统一完成远程视频链接解析、元数据获取和媒体下载，再通过 Qwen3-ASR 生成原始转写，并可选调用 OpenAI 兼容接口进行 Markdown 优化。
 
+## 当前实现边界
+
+当前实现是面向本地单任务执行的 Go CLI，不是 HTTP 服务、任务队列或持久化工作流引擎。Eino Graph 用于组织确定性 DAG、缓存/降级分支、节点级重试和回调日志；它不包含 Agent 自主规划、多租户任务调度、数据库状态持久化或跨进程断点恢复。
+
+- 每次调用在内存中创建 `TraceID` 和工作流上下文；进程退出后不保留节点状态。
+- 音频、转写和 Markdown 缓存在本地文件系统中，用于重跑时跳过已完成文件。
+- 长任务、并发配额、人工审核、重试队列和服务端鉴权不在本项目范围内。
+- 项目默认针对 Apple Silicon 本机使用 Qwen3-ASR MLX；部署到 Linux 或多机环境需要替换/新增 ASR 适配器。
+
 支持的输入包括：
 
 - YouTube、Douyin、TikTok、Bilibili 以及其他 yt-dlp 支持的公开链接。
@@ -58,6 +67,10 @@
 - ffmpeg 和 ffprobe。
 - Apple Silicon macOS，Qwen3-ASR MLX 在该环境下支持最好。
 - 完整 YouTube 支持建议安装 Deno 或其他 yt-dlp 支持的 JavaScript Runtime。
+
+### 运行时依赖安装说明
+
+默认配置允许程序在 `env.auto_install=true` 和 `env.auto_install_python_packages=true` 时创建虚拟环境、安装 Python 包，并在缺少 ffmpeg 时尝试执行 `brew install ffmpeg`。这适合个人 macOS CLI 的首次使用，不适合生产服务：生产环境应在镜像构建或发布阶段预装并锁定依赖，然后关闭这两个选项。
 
 Python 环境会使用以下主要依赖：
 
@@ -284,6 +297,8 @@ export LLM_MODEL="MODEL_NAME"
 
 LLM 调用失败时会保留原始转写，并以 warning 形式返回，不影响原始文本输出。
 
+LLM 当前输出自由 Markdown，不使用 JSON Schema 校验。该策略适合“转写保真整理”；如扩展到需要事实证据、置信度、审核状态或数据库入库的场景，应改为结构化 JSON 输出并由程序渲染 Markdown。
+
 ## 输出与缓存
 
 默认目录：
@@ -353,6 +368,18 @@ go vet ./...
 GOCACHE=/tmp/video2md-gocache go test ./...
 GOCACHE=/tmp/video2md-gocache go vet ./...
 ```
+
+当前单元测试覆盖输入解析、下载参数/降级、缓存、命令参数脱敏和部分节点逻辑。真实视频下载、浏览器 Cookie、ASR 模型调用、LLM API、自动安装和端到端恢复流程依赖外部服务与本机环境，尚未纳入自动化集成测试。
+
+## 生产化建议
+
+若要接入 n8n、Webhook 或多用户服务，不应直接并发调用 CLI。建议将本项目封装为独立 worker：由 API/队列创建任务，数据库记录输入、状态、重试和产物路径，worker 负责下载、ASR 和 LLM 节点，n8n 仅负责触发、通知和人工审核。
+
+涉及 Cookie、LLM Key 和下载链接时，凭据仅通过环境变量或密钥服务注入，禁止写入可提交的配置文件和日志。
+
+## 文档总览
+
+项目的当前代码核验、运行边界、历史文档状态、微信群消息分析复用建议和后续演进路线，见 [docs/video2md-项目总览与文档核验.md](docs/video2md-项目总览与文档核验.md)。原有架构、下载方案、工作流图和历史审查文档均保留，未经确认不删除。
 
 ## 注意事项
 
