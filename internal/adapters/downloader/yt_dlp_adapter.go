@@ -411,3 +411,14 @@ func firstNonEmpty(values ...string) string {
 	}
 	return ""
 }
+
+func (d *YTDLP) CacheRequirement(platform graph.Platform) CacheRequirement {
+	if platform == graph.PlatformDouyin {
+		return CacheWithVideo
+	}
+	return CacheSingleFile
+}
+
+func (d *YTDLP) FallbackSource(req Request) string {
+	return ""
+}

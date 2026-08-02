@@ -6,6 +6,7 @@ import (
 	"github.com/cloudwego/eino/compose"
 
 	"video2md/internal/graph"
+	"video2md/pkg/config"
 )
 
 const (
@@ -22,28 +23,29 @@ func BuildAudioFetchSubGraph(nodes graph.AudioNodes) (*compose.Graph[*graph.Cont
 	if err := validateAudioNodes(nodes); err != nil {
 		return nil, err
 	}
+	downloadRetry := func(c *config.Config) int { return c.Download.RetryTimes }
 
 	g := compose.NewGraph[*graph.Context, *graph.Context]()
 
-	if err := g.AddLambdaNode(NodeResolveSource, graph.LambdaNode(NodeResolveSource, nodes.ResolveSource)); err != nil {
+	if err := g.AddLambdaNode(NodeResolveSource, graph.LambdaNode(NodeResolveSource, nodes.ResolveSource, downloadRetry)); err != nil {
 		return nil, err
 	}
-	if err := g.AddLambdaNode(NodeAudioCacheCheck, graph.LambdaNode(NodeAudioCacheCheck, nodes.CheckAudioCache)); err != nil {
+	if err := g.AddLambdaNode(NodeAudioCacheCheck, graph.LambdaNode(NodeAudioCacheCheck, nodes.CheckAudioCache, downloadRetry)); err != nil {
 		return nil, err
 	}
-	if err := g.AddLambdaNode(NodeReadCacheMetadata, graph.LambdaNode(NodeReadCacheMetadata, nodes.ReadAudioCacheMetadata)); err != nil {
+	if err := g.AddLambdaNode(NodeReadCacheMetadata, graph.LambdaNode(NodeReadCacheMetadata, nodes.ReadAudioCacheMetadata, downloadRetry)); err != nil {
 		return nil, err
 	}
-	if err := g.AddLambdaNode(NodeAcquireAudio, graph.LambdaNode(NodeAcquireAudio, nodes.AcquireAudio)); err != nil {
+	if err := g.AddLambdaNode(NodeAcquireAudio, graph.LambdaNode(NodeAcquireAudio, nodes.AcquireAudio, downloadRetry)); err != nil {
 		return nil, err
 	}
-	if err := g.AddLambdaNode(NodeFallbackVideo, graph.LambdaNode(NodeFallbackVideo, nodes.DownloadVideoAndExtract)); err != nil {
+	if err := g.AddLambdaNode(NodeFallbackVideo, graph.LambdaNode(NodeFallbackVideo, nodes.DownloadVideoAndExtract, downloadRetry)); err != nil {
 		return nil, err
 	}
-	if err := g.AddLambdaNode(NodeFormatAudio, graph.LambdaNode(NodeFormatAudio, nodes.FormatAudioToMP3)); err != nil {
+	if err := g.AddLambdaNode(NodeFormatAudio, graph.LambdaNode(NodeFormatAudio, nodes.FormatAudioToMP3, downloadRetry)); err != nil {
 		return nil, err
 	}
-	if err := g.AddLambdaNode(NodeWriteMetadata, graph.LambdaNode(NodeWriteMetadata, nodes.WriteAudioMetadata)); err != nil {
+	if err := g.AddLambdaNode(NodeWriteMetadata, graph.LambdaNode(NodeWriteMetadata, nodes.WriteAudioMetadata, downloadRetry)); err != nil {
 		return nil, err
 	}
 

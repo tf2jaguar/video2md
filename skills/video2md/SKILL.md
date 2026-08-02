@@ -5,7 +5,41 @@ description: Convert public video links, copied share text, and local audio/vide
 
 # Video to Markdown
 
-Use the bundled runner for every supported conversion. The distributed Skill includes a prebuilt `dist/video2md`; never compile the Go project during user execution.
+## Installation
+
+Run the setup script from the skill directory. It is idempotent — you can run it
+multiple times and it only does what is missing:
+
+```bash
+cd <skill-directory> && bash scripts/setup_env.sh
+```
+
+The script will:
+
+1. Check Python 3.10+ and ffmpeg
+2. Create a Python virtual environment and install yt-dlp, mlx-qwen3-asr
+3. Download the prebuilt `video2md` binary (or compile locally if download fails)
+4. Prompt for LLM API endpoint and key (optional, can be skipped)
+5. Persist LLM configuration to `.env` file
+
+On subsequent runs, the script detects what is already installed and skips
+those steps immediately, showing "所有组件已就绪" when everything is ready.
+
+## Environment variables
+
+The following variables can be set in `.env` (auto-loaded) or exported directly:
+
+| Variable | Description |
+|---|---|
+| `LLM_BASE_URL` | OpenAI-compatible API base URL |
+| `LLM_API_KEY` | API key for the LLM endpoint |
+| `LLM_MODEL` | Model name (default: deepseek-v4-flash) |
+| `YTDLP_PROXY` | HTTP proxy for yt-dlp downloads |
+| `DOUYIN_COOKIE_MODE` | Cookie mode: `none`, `file`, or `browser` |
+| `DOUYIN_COOKIE_FILE` | Path to Netscape-format cookie file |
+| `DOUYIN_COOKIES_FROM_BROWSER` | Browser name for cookie extraction |
+| `TIKTOK_COOKIE_MODE` | Same as Douyin for TikTok |
+| `SKIP_CHECKS` | Set to `true` to skip environment checks at runtime |
 
 ## Run the conversion
 
@@ -38,7 +72,7 @@ Honor the bundled safe configuration when the user does not specify an option. E
 
 ## Handle failures safely
 
-- If the executable is missing or incompatible with the current OS/CPU, report that the Skill package is incomplete or built for the wrong target. Do not compile it at runtime; request the matching prebuilt Skill package.
+- If the executable is missing or incompatible with the current OS/CPU, tell the user to run `scripts/setup_env.sh` from the skill directory. Do not compile it at runtime; request the matching prebuilt Skill package.
 - If runtime dependencies are missing, report the exact dependency. This build targets Apple Silicon macOS and requires Python 3.10+ and ffmpeg. First use may install Python packages and download the ASR model according to the bundled configuration.
 - If Douyin or TikTok reports fresh-cookie, login, CAPTCHA, region, or access errors, explain that the platform blocked retrieval. Use the existing browser/file Cookie environment variables or project configuration; never ask the user to paste Cookie secrets into chat and never print configuration contents.
 - Do not attempt to bypass DRM, private content, paywalls, or access controls.

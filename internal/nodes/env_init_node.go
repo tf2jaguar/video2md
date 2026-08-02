@@ -2,7 +2,6 @@ package nodes
 
 import (
 	"context"
-	"fmt"
 	"os"
 	"os/exec"
 	"runtime"
@@ -14,6 +13,10 @@ import (
 
 func InitEnvironment(ctx context.Context, in *graph.Context) (*graph.Context, error) {
 	out := in.Clone()
+
+	if out.Config.Env.SkipChecks {
+		return out, nil
+	}
 
 	if runtime.GOARCH != "arm64" {
 		out.AddWarning("当前架构为 %s，Qwen3-ASR MLX 在 Apple Silicon 上性能最佳", runtime.GOARCH)
@@ -37,12 +40,7 @@ func InitEnvironment(ctx context.Context, in *graph.Context) (*graph.Context, er
 	}
 
 	if _, err := exec.LookPath("ffmpeg"); err != nil {
-		if !out.Config.Env.AutoInstall {
-			return nil, fmt.Errorf("ffmpeg not found; install it or set env.auto_install=true")
-		}
-		if err := installWithBrew(ctx, "ffmpeg"); err != nil {
-			return nil, err
-		}
+		out.AddWarning("ffmpeg 未找到，请通过 scripts/setup_env.sh 安装或手动安装: brew install ffmpeg")
 	}
 
 	if _, err := exec.LookPath("yt-dlp"); err != nil && out.Task.Platform != graph.PlatformLocal {
@@ -51,20 +49,11 @@ func InitEnvironment(ctx context.Context, in *graph.Context) (*graph.Context, er
 
 	if strings.TrimSpace(out.Config.Paths.VenvPath) != "" {
 		if _, err := os.Stat(out.Config.Paths.VenvPath); os.IsNotExist(err) {
-			if err := service.RunCommand(ctx, "", "python3", "-m", "venv", out.Config.Paths.VenvPath); err != nil {
-				return nil, err
-			}
-		}
-		python := service.VenvBinary(out.Config.Paths.VenvPath, "python")
-		if python == "" {
-			return nil, fmt.Errorf("invalid Python virtual environment at %s: Python executable not found", out.Config.Paths.VenvPath)
-		}
-		if out.Config.Env.AutoInstallPythonPackages {
-			if err := service.RunCommand(ctx, "", python, "-m", "pip", "install", "--upgrade", "pip", "-q"); err != nil {
-				return nil, err
-			}
-			if err := service.RunCommand(ctx, "", python, "-m", "pip", "install", "--pre", "yt-dlp[default,curl-cffi]", "mlx-qwen3-asr", "httpx[socks]", "-q"); err != nil {
-				return nil, err
+			out.AddWarning("Python 虚拟环境 %s 不存在，请先运行 scripts/setup_env.sh", out.Config.Paths.VenvPath)
+		} else {
+			python := service.VenvBinary(out.Config.Paths.VenvPath, "python")
+			if python == "" {
+				out.AddWarning("Python 虚拟环境 %s 不完整，请重新运行 scripts/setup_env.sh", out.Config.Paths.VenvPath)
 			}
 		}
 	}
@@ -73,11 +62,4 @@ func InitEnvironment(ctx context.Context, in *graph.Context) (*graph.Context, er
 	}
 
 	return out, nil
-}
-
-func installWithBrew(ctx context.Context, pkg string) error {
-	if _, err := exec.LookPath("brew"); err != nil {
-		return fmt.Errorf("brew not found; install Homebrew and %s, or disable auto install", pkg)
-	}
-	return service.RunCommand(ctx, "", "brew", "install", pkg, "-q")
 }

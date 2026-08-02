@@ -43,9 +43,11 @@ func CheckAudioCache(_ context.Context, in *graph.Context) (*graph.Context, erro
 	cache := service.NewCacheService(out.Config.Paths.CacheDir, out.Config.Paths.OutputDir)
 	out.Audio.AudioPath = cache.AudioPath(string(out.Task.Platform), out.Task.ResourceID)
 	out.Audio.CacheHit = service.FileExists(out.Audio.AudioPath)
-	if out.Task.Platform == graph.PlatformDouyin {
-		videoPath := strings.TrimSuffix(out.Audio.AudioPath, filepath.Ext(out.Audio.AudioPath)) + ".mp4"
-		out.Audio.CacheHit = out.Audio.CacheHit && service.FileExists(videoPath)
+	adapter, err := downloader.New(out.Task.Platform, out.Config)
+	if err == nil && adapter.CacheRequirement(out.Task.Platform) == downloader.CacheWithVideo {
+		ext := filepath.Ext(out.Audio.AudioPath)
+		companionPath := strings.TrimSuffix(out.Audio.AudioPath, ext) + ".mp4"
+		out.Audio.CacheHit = out.Audio.CacheHit && service.FileExists(companionPath)
 	}
 	return out, nil
 }
@@ -84,8 +86,8 @@ func AcquireAudio(ctx context.Context, in *graph.Context) (*graph.Context, error
 		if downloader.IsPermanentError(err) {
 			return nil, graph.NonRetryable(err)
 		}
-		if out.Task.Platform == graph.PlatformLocal {
-			out.Audio.IntermediatePath = out.Task.CanonicalURL
+		if source := adapter.FallbackSource(req); source != "" {
+			out.Audio.IntermediatePath = source
 		}
 		out.AddWarning("yt-dlp 音频获取失败，准备降级下载完整视频: %v", err)
 		return out, nil

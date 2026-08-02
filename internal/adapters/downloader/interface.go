@@ -7,6 +7,13 @@ import (
 	"video2md/pkg/config"
 )
 
+type CacheRequirement int
+
+const (
+	CacheSingleFile CacheRequirement = iota // 只需缓存 MP3
+	CacheWithVideo                           // 需同时缓存 MP3 + MP4（如 Douyin）
+)
+
 type Request struct {
 	Source     string
 	Platform   graph.Platform
@@ -37,6 +44,12 @@ type Adapter interface {
 	Resolve(ctx context.Context, req Request) (ResolvedMedia, error)
 	FetchAudio(ctx context.Context, req Request) (AudioResult, error)
 	FetchVideo(ctx context.Context, req Request) (VideoResult, error)
+	// CacheRequirement tells the caller whether the audio cache check needs to
+	// verify additional companion files (e.g. MP4 for Douyin).
+	CacheRequirement(platform graph.Platform) CacheRequirement
+	// FallbackSource returns the source path to use when FetchAudio fails and
+	// the node needs to fall back to FetchVideo + ffmpeg extraction.
+	FallbackSource(req Request) string
 }
 
 func New(platform graph.Platform, cfg config.Config) (Adapter, error) {

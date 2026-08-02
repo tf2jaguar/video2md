@@ -1,6 +1,8 @@
 package config
 
 import (
+	"bufio"
+	"fmt"
 	"os"
 	"strconv"
 	"strings"
@@ -17,8 +19,9 @@ type Config struct {
 }
 
 type ASRConfig struct {
-	Model    string `yaml:"model"`
-	Language string `yaml:"language"`
+	Model      string `yaml:"model"`
+	Language   string `yaml:"language"`
+	RetryTimes int    `yaml:"retry_times"`
 }
 
 type PathsConfig struct {
@@ -32,6 +35,7 @@ type EnvConfig struct {
 	HFEndpoint                string `yaml:"hf_endpoint"`
 	AutoInstall               bool   `yaml:"auto_install"`
 	AutoInstallPythonPackages bool   `yaml:"auto_install_python_packages"`
+	SkipChecks                bool   `yaml:"skip_checks"`
 }
 
 type LLMConfig struct {
@@ -41,6 +45,7 @@ type LLMConfig struct {
 	Model           string `yaml:"model"`
 	ProcessedSuffix string `yaml:"processed_suffix"`
 	TimeoutSeconds  int    `yaml:"timeout_seconds"`
+	RetryTimes      int    `yaml:"retry_times"`
 }
 
 type DownloadConfig struct {
@@ -74,8 +79,9 @@ type CookieConfig struct {
 func Default() Config {
 	return Config{
 		ASR: ASRConfig{
-			Model:    "Qwen/Qwen3-ASR-0.6B",
-			Language: "auto",
+			Model:      "Qwen/Qwen3-ASR-0.6B",
+			Language:   "auto",
+			RetryTimes: 1,
 		},
 		Paths: PathsConfig{
 			OutputDir: "./data/transcripts",
@@ -92,6 +98,7 @@ func Default() Config {
 			Enabled:         true,
 			ProcessedSuffix: "_optimized",
 			TimeoutSeconds:  300,
+			RetryTimes:      0,
 		},
 		Download: DownloadConfig{
 			RetryTimes: 1,
@@ -110,7 +117,69 @@ func Default() Config {
 	}
 }
 
+func (c Config) Validate() error {
+	var errs []string
+
+	if strings.TrimSpace(c.Paths.OutputDir) == "" {
+		errs = append(errs, "paths.output_dir is required")
+	}
+	if strings.TrimSpace(c.Paths.CacheDir) == "" {
+		errs = append(errs, "paths.cache_dir is required")
+	}
+	if c.Download.RetryTimes < 0 || c.Download.RetryTimes > 5 {
+		errs = append(errs, "download.retry_times must be between 0 and 5")
+	}
+	if c.ASR.RetryTimes < 0 || c.ASR.RetryTimes > 5 {
+		errs = append(errs, "asr.retry_times must be between 0 and 5")
+	}
+	if c.LLM.RetryTimes < 0 || c.LLM.RetryTimes > 5 {
+		errs = append(errs, "llm.retry_times must be between 0 and 5")
+	}
+	if c.LLM.Enabled {
+		if c.LLM.TimeoutSeconds < 30 || c.LLM.TimeoutSeconds > 600 {
+			errs = append(errs, "llm.timeout_seconds must be between 30 and 600")
+		}
+	}
+	if err := validateCookieConfig(c.Download.YTDLP.Cookies.Douyin, "douyin"); err != nil {
+		errs = append(errs, err.Error())
+	}
+	if err := validateCookieConfig(c.Download.YTDLP.Cookies.TikTok, "tiktok"); err != nil {
+		errs = append(errs, err.Error())
+	}
+	if err := validateCookieConfig(c.Download.YTDLP.Cookies.Default, "default"); err != nil {
+		errs = append(errs, err.Error())
+	}
+
+	if len(errs) == 0 {
+		return nil
+	}
+	return fmt.Errorf("config validation failed: %s", strings.Join(errs, "; "))
+}
+
+func validateCookieConfig(c CookieConfig, name string) error {
+	mode := strings.ToLower(strings.TrimSpace(c.Mode))
+	switch mode {
+	case "", "none":
+		return nil
+	case "file":
+		if strings.TrimSpace(c.File) == "" {
+			return fmt.Errorf("download.yt_dlp.cookies.%s: file mode requires a non-empty file path", name)
+		}
+		return nil
+	case "browser":
+		if strings.TrimSpace(c.Browser) == "" {
+			return fmt.Errorf("download.yt_dlp.cookies.%s: browser mode requires a non-empty browser name", name)
+		}
+		return nil
+	default:
+		return fmt.Errorf("download.yt_dlp.cookies.%s: unsupported mode %q (must be none, file, or browser)", name, c.Mode)
+	}
+}
+
 func Load(path string) (Config, error) {
+	loadDotenv(".env")
+	loadDotenv(".env.local")
+
 	cfg := Default()
 	if strings.TrimSpace(path) != "" {
 		raw, err := os.ReadFile(path)
@@ -123,7 +192,37 @@ func Load(path string) (Config, error) {
 		}
 	}
 	applyEnv(&cfg)
+	if err := cfg.Validate(); err != nil {
+		return Config{}, err
+	}
 	return cfg, nil
+}
+
+// loadDotenv reads a .env-style file and sets environment variables that are
+// not already set. This is a lightweight alternative to godotenv that avoids
+// an external dependency. Lines must be in KEY=VALUE format; comments and
+// blank lines are ignored. File not found is silently skipped.
+func loadDotenv(path string) {
+	f, err := os.Open(path)
+	if err != nil {
+		return
+	}
+	defer f.Close()
+	scanner := bufio.NewScanner(f)
+	for scanner.Scan() {
+		line := strings.TrimSpace(scanner.Text())
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		// Only set if not already present in the environment
+		if idx := strings.IndexByte(line, '='); idx > 0 {
+			key := strings.TrimSpace(line[:idx])
+			value := strings.TrimSpace(line[idx+1:])
+			if key != "" && os.Getenv(key) == "" {
+				os.Setenv(key, value)
+			}
+		}
+	}
 }
 
 func applyEnv(cfg *Config) {
@@ -148,6 +247,9 @@ func applyEnv(cfg *Config) {
 	if v := os.Getenv("HF_ENDPOINT"); v != "" {
 		cfg.Env.HFEndpoint = v
 	}
+		if v := os.Getenv("SKIP_CHECKS"); v != "" {
+			cfg.Env.SkipChecks = parseBool(v, cfg.Env.SkipChecks)
+		}
 	if v := os.Getenv("ENABLE_LLM_PROCESS"); v != "" {
 		cfg.LLM.Enabled = parseBool(v, cfg.LLM.Enabled)
 	}

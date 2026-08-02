@@ -8,7 +8,10 @@ type Request struct {
 }
 
 type Result struct {
-	MarkdownPath string
+	MarkdownPath     string
+	PromptTokens     int `json:"prompt_tokens,omitempty"`
+	CompletionTokens int `json:"completion_tokens,omitempty"`
+	TotalTokens      int `json:"total_tokens,omitempty"`
 }
 
 type Adapter interface {

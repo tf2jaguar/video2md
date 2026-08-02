@@ -1,4 +1,0 @@
-interface:
-  display_name: "Video to Markdown"
-  short_description: "将抖音、YouTube、TikTok 视频转成文本与 Markdown"
-  default_prompt: "Use $video2md to convert this video URL or local media file into text and Markdown."

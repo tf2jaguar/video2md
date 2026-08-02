@@ -6,6 +6,7 @@ import (
 
 	"github.com/cloudwego/eino/compose"
 
+	"video2md/pkg/config"
 	"video2md/pkg/logger"
 	"video2md/pkg/retry"
 )
@@ -20,22 +21,24 @@ func BuildWorkflow(nodes MainNodes, audioSubGraph *compose.Graph[*Context, *Cont
 
 	g := compose.NewGraph[*Context, *Context]()
 
-	if err := g.AddLambdaNode(NodeInputParser, LambdaNode(NodeInputParser, nodes.ParseInput)); err != nil {
+	noRetry := func(*config.Config) int { return 0 }
+
+	if err := g.AddLambdaNode(NodeInputParser, LambdaNode(NodeInputParser, nodes.ParseInput, noRetry)); err != nil {
 		return nil, err
 	}
-	if err := g.AddLambdaNode(NodeEnvInit, LambdaNode(NodeEnvInit, nodes.InitEnvironment)); err != nil {
+	if err := g.AddLambdaNode(NodeEnvInit, LambdaNode(NodeEnvInit, nodes.InitEnvironment, noRetry)); err != nil {
 		return nil, err
 	}
 	if err := g.AddGraphNode(NodeAudioFetch, audioSubGraph); err != nil {
 		return nil, err
 	}
-	if err := g.AddLambdaNode(NodeASR, LambdaNode(NodeASR, nodes.TranscribeASR)); err != nil {
+	if err := g.AddLambdaNode(NodeASR, LambdaNode(NodeASR, nodes.TranscribeASR, func(c *config.Config) int { return c.ASR.RetryTimes })); err != nil {
 		return nil, err
 	}
-	if err := g.AddLambdaNode(NodeLLMOptimize, LambdaNode(NodeLLMOptimize, nodes.OptimizeWithLLM)); err != nil {
+	if err := g.AddLambdaNode(NodeLLMOptimize, LambdaNode(NodeLLMOptimize, nodes.OptimizeWithLLM, func(c *config.Config) int { return c.LLM.RetryTimes })); err != nil {
 		return nil, err
 	}
-	if err := g.AddLambdaNode(NodeResultOutput, LambdaNode(NodeResultOutput, nodes.OutputResult)); err != nil {
+	if err := g.AddLambdaNode(NodeResultOutput, LambdaNode(NodeResultOutput, nodes.OutputResult, noRetry)); err != nil {
 		return nil, err
 	}
 
@@ -73,18 +76,20 @@ func BuildWorkflow(nodes MainNodes, audioSubGraph *compose.Graph[*Context, *Cont
 	return g.Compile(context.Background(), compose.WithGraphName("video2md_main_workflow"))
 }
 
-func LambdaNode(name string, fn NodeFunc) *compose.Lambda {
-	wrapped := retryNode(name, fn)
+func LambdaNode(name string, fn NodeFunc, retryField func(*config.Config) int) *compose.Lambda {
+	wrapped := retryNode(name, fn, retryField)
 	return compose.InvokableLambda(func(ctx context.Context, in *Context) (*Context, error) {
 		return wrapped(ctx, in)
 	}, compose.WithLambdaType(name))
 }
 
-func retryNode(name string, fn NodeFunc) NodeFunc {
+func retryNode(name string, fn NodeFunc, retryField func(*config.Config) int) NodeFunc {
 	return func(ctx context.Context, in *Context) (*Context, error) {
 		attempts := 1
-		if in != nil && in.Config.Download.RetryTimes > 0 {
-			attempts += in.Config.Download.RetryTimes
+		if in != nil {
+			if rt := retryField(&in.Config); rt > 0 {
+				attempts += rt
+			}
 		}
 
 		var out *Context

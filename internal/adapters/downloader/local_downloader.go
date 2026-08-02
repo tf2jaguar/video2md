@@ -57,3 +57,11 @@ func (d *Local) FetchVideo(_ context.Context, req Request) (VideoResult, error) 
 	}
 	return VideoResult{VideoPath: req.Source, Metadata: req.Metadata}, nil
 }
+
+func (d *Local) CacheRequirement(_ graph.Platform) CacheRequirement {
+	return CacheSingleFile
+}
+
+func (d *Local) FallbackSource(req Request) string {
+	return req.Source
+}

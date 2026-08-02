@@ -26,14 +26,22 @@ binary_path="$skill_root/dist/video2md"
 default_config="$skill_root/assets/config.yaml"
 
 if [[ ! -x "$binary_path" ]]; then
-  echo "error: prebuilt video2md executable not found at $binary_path" >&2
-  echo "Install a complete video2md Skill package built for this OS and CPU." >&2
+  echo "error: video2md 可执行文件未找到: $binary_path" >&2
+  echo "请先运行安装脚本: cd $(CDPATH= cd -- "$skill_root/../.." && pwd) && bash scripts/setup_env.sh" >&2
   exit 1
 fi
 
 if [[ ! -f "$default_config" ]]; then
-  echo "error: bundled configuration not found at $default_config" >&2
+  echo "error: 配置文件未找到: $default_config" >&2
   exit 1
+fi
+
+# Load .env file if present (for LLM_API_KEY, LLM_BASE_URL, etc.)
+env_file=$(CDPATH= cd -- "$skill_root/.." && pwd)/.env
+if [[ -f "$env_file" ]]; then
+  set -a
+  source "$env_file"
+  set +a
 fi
 
 exec "$binary_path" -config "$default_config" -url "$source_input" "$@"

@@ -43,3 +43,70 @@ func TestDouyinCookieEnvironment(t *testing.T) {
 		t.Fatalf("profile = %q", cfg.Download.YTDLP.Cookies.Douyin.Profile)
 	}
 }
+
+func TestDefaultConfigValidatePasses(t *testing.T) {
+	cfg := Default()
+	if err := cfg.Validate(); err != nil {
+		t.Fatalf("default config should validate: %v", err)
+	}
+}
+
+func TestConfigValidateEmptyOutputDir(t *testing.T) {
+	cfg := Default()
+	cfg.Paths.OutputDir = ""
+	if err := cfg.Validate(); err == nil {
+		t.Fatal("expected validation error for empty output_dir")
+	}
+}
+
+func TestConfigValidateInvalidRetryTimes(t *testing.T) {
+	cfg := Default()
+	cfg.Download.RetryTimes = 10
+	if err := cfg.Validate(); err == nil {
+		t.Fatal("expected validation error for retry_times > 5")
+	}
+}
+
+func TestConfigValidateInvalidCookieMode(t *testing.T) {
+	cfg := Default()
+	cfg.Download.YTDLP.Cookies.Douyin.Mode = "invalid"
+	if err := cfg.Validate(); err == nil {
+		t.Fatal("expected validation error for invalid cookie mode")
+	}
+}
+
+func TestConfigValidateCookieFileModeMissingPath(t *testing.T) {
+	cfg := Default()
+	cfg.Download.YTDLP.Cookies.Default.Mode = "file"
+	cfg.Download.YTDLP.Cookies.Default.File = ""
+	if err := cfg.Validate(); err == nil {
+		t.Fatal("expected validation error for file mode without path")
+	}
+}
+
+func TestConfigValidateCookieBrowserModeMissingName(t *testing.T) {
+	cfg := Default()
+	cfg.Download.YTDLP.Cookies.Douyin.Mode = "browser"
+	cfg.Download.YTDLP.Cookies.Douyin.Browser = ""
+	if err := cfg.Validate(); err == nil {
+		t.Fatal("expected validation error for browser mode without name")
+	}
+}
+
+func TestConfigValidateLLMTimeout(t *testing.T) {
+	cfg := Default()
+	cfg.LLM.Enabled = true
+	cfg.LLM.TimeoutSeconds = 10
+	if err := cfg.Validate(); err == nil {
+		t.Fatal("expected validation error for llm timeout < 30")
+	}
+}
+
+func TestConfigValidateNewRetryFields(t *testing.T) {
+	cfg := Default()
+	cfg.ASR.RetryTimes = 3
+	cfg.LLM.RetryTimes = 1
+	if err := cfg.Validate(); err != nil {
+		t.Fatalf("retry_times of 3 and 1 should be valid: %v", err)
+	}
+}
