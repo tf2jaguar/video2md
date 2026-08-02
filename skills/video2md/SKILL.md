@@ -7,23 +7,59 @@ description: Convert public video links, copied share text, and local audio/vide
 
 ## Installation
 
-Run the setup script from the skill directory. It is idempotent — you can run it
+Run the setup script in non-interactive mode. It is idempotent — you can run it
 multiple times and it only does what is missing:
 
 ```bash
-cd <skill-directory> && bash scripts/setup_env.sh
+cd <skill-directory> && bash scripts/setup_env.sh --non-interactive
 ```
 
 The script will:
 
 1. Check Python 3.10+ and ffmpeg
-2. Create a Python virtual environment and install yt-dlp, mlx-qwen3-asr
-3. Download the prebuilt `video2md` binary (or compile locally if download fails)
-4. Prompt for LLM API endpoint and key (optional, can be skipped)
-5. Persist LLM configuration to `.env` file
+2. Enable Chinese mirror by default (can be overridden via `USE_TSINGHUA`)
+3. Create a Python virtual environment and install yt-dlp, mlx-qwen3-asr
+4. Download the prebuilt `video2md` binary (or compile locally if download fails)
+5. Create `.env` file with LLM configuration (empty if not pre-configured)
+6. Sync configuration to `assets/config.yaml`
 
 On subsequent runs, the script detects what is already installed and skips
 those steps immediately, showing "所有组件已就绪" when everything is ready.
+
+### After installation
+
+The script creates a `.env` file at the project root. **Tell the user** to edit
+this file and fill in their LLM API endpoint and key:
+
+```bash
+# The .env file is located at:
+# <project-root>/.env
+#
+# Open it and fill in:
+LLM_BASE_URL=https://api.example.com/v1
+LLM_API_KEY=sk-xxx
+```
+
+Without LLM configuration, the tool will still work — it will output the raw
+transcript without Markdown optimization.
+
+### Pre-configuration (optional)
+
+To skip the LLM prompt entirely, pre-set these environment variables before
+running the script. The values will be written to `.env` automatically.
+
+```bash
+export LLM_BASE_URL="https://api.example.com/v1"
+export LLM_API_KEY="sk-xxx"
+export USE_TSINGHUA="true"   # use Chinese mirror for pip/HF (default: true)
+bash scripts/setup_env.sh --non-interactive
+```
+
+| Variable | Description | Default |
+|---|---|---|
+| `LLM_BASE_URL` | OpenAI-compatible API base URL | `""` (write to .env, user fills later) |
+| `LLM_API_KEY` | API key for the LLM endpoint | `""` (write to .env, user fills later) |
+| `USE_TSINGHUA` | Use Chinese mirror (`true`/`false`) | `true` |
 
 ## Environment variables
 

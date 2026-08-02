@@ -24,6 +24,18 @@ skip()  { echo -e "  ${CYAN}⏭${NC} $1"; }
 ok()    { echo -e "  ${GREEN}✓${NC} $1"; }
 doing() { echo -e "  ${YELLOW}→${NC} $1"; }
 
+# ---------- 参数解析 ----------
+NON_INTERACTIVE=false
+for arg in "$@"; do
+  case "$arg" in
+    --non-interactive|-y) NON_INTERACTIVE=true ;;
+  esac
+done
+# 非 TTY 环境（管道、CI）自动进入非交互模式
+if [ ! -t 0 ]; then
+  NON_INTERACTIVE=true
+fi
+
 # ---------- 路径检测 ----------
 SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 SCRIPT_NAME=$(basename "${BASH_SOURCE[0]}")
@@ -76,7 +88,9 @@ if command -v ffmpeg >/dev/null 2>&1; then
     ok "ffmpeg"
 else
     warn "ffmpeg 未找到"
-    if command -v brew >/dev/null 2>&1; then
+    if $NON_INTERACTIVE; then
+        warn "非交互模式，跳过 ffmpeg 安装，请手动安装: brew install ffmpeg"
+    elif command -v brew >/dev/null 2>&1; then
         input "是否通过 Homebrew 安装 ffmpeg？[Y/n]"
         read -r answer
         if [[ "${answer:-Y}" =~ ^[Yy]$ ]]; then
@@ -114,31 +128,40 @@ if [[ "$USE_TSINGHUA" == "true" ]]; then
     ok "已启用清华镜像源"
     PIP_INDEX="-i https://pypi.tuna.tsinghua.edu.cn/simple"
     HF_ENDPOINT="${HF_ENDPOINT:-https://hf-mirror.com}"
+elif [[ "$USE_TSINGHUA" == "false" ]]; then
+    warn "镜像源已禁用"
 else
-    warn "未配置镜像源"
-    echo ""
-    input "是否使用国内镜像源加速下载？（pip 包 + HuggingFace 模型）[Y/n]"
-    read -r answer
-    if [[ "${answer:-Y}" =~ ^[Yy]$ ]]; then
+    # 未设置，需要交互
+    if $NON_INTERACTIVE; then
         USE_TSINGHUA="true"
         PIP_INDEX="-i https://pypi.tuna.tsinghua.edu.cn/simple"
-        HF_ENDPOINT="https://hf-mirror.com"
-        # 持久化到 .env
-        if [[ ! -f "$ENV_FILE" ]]; then
-            echo "# video2md 环境配置" > "$ENV_FILE"
-            chmod 600 "$ENV_FILE"
-        fi
-        echo "USE_TSINGHUA=true" >> "$ENV_FILE"
-        ok "已启用清华镜像源"
+        HF_ENDPOINT="${HF_ENDPOINT:-https://hf-mirror.com}"
+        ok "非交互模式，默认启用清华镜像源"
     else
-        USE_TSINGHUA="false"
-        if [[ ! -f "$ENV_FILE" ]]; then
-            echo "# video2md 环境配置" > "$ENV_FILE"
-            chmod 600 "$ENV_FILE"
+        warn "未配置镜像源"
+        echo ""
+        input "是否使用国内镜像源加速下载？（pip 包 + HuggingFace 模型）[Y/n]"
+        read -r answer
+        if [[ "${answer:-Y}" =~ ^[Yy]$ ]]; then
+            USE_TSINGHUA="true"
+            PIP_INDEX="-i https://pypi.tuna.tsinghua.edu.cn/simple"
+            HF_ENDPOINT="https://hf-mirror.com"
+            if [[ ! -f "$ENV_FILE" ]]; then
+                echo "# video2md 环境配置" > "$ENV_FILE"
+                chmod 600 "$ENV_FILE"
+            fi
+            echo "USE_TSINGHUA=true" >> "$ENV_FILE"
+            ok "已启用清华镜像源"
+        else
+            USE_TSINGHUA="false"
+            if [[ ! -f "$ENV_FILE" ]]; then
+                echo "# video2md 环境配置" > "$ENV_FILE"
+                chmod 600 "$ENV_FILE"
+            fi
+            echo "USE_TSINGHUA=false" >> "$ENV_FILE"
+            echo "USE_HF_MIRROR=false" >> "$ENV_FILE"
+            warn "跳过镜像源配置"
         fi
-        echo "USE_TSINGHUA=false" >> "$ENV_FILE"
-        echo "USE_HF_MIRROR=false" >> "$ENV_FILE"
-        warn "跳过镜像源配置"
     fi
 fi
 
@@ -176,7 +199,7 @@ if ! $PYTHON_PKG_INSTALLED; then
     fi
 fi
 
-# ---------- 3. 二进制 ----------
+# ---------- 4. 二进制 ----------
 echo ""
 echo -e "${BOLD}4. video2md 二进制${NC}"
 
@@ -228,7 +251,7 @@ fi
 mkdir -p "$PROJECT_ROOT/dist"
 cp "$SKILL_BINARY" "$PROJECT_ROOT/dist/video2md" 2>/dev/null || true
 
-# ---------- 4. LLM 配置 ----------
+# ---------- 5. LLM 配置 ----------
 echo ""
 echo -e "${BOLD}5. LLM 配置${NC}"
 
@@ -246,65 +269,76 @@ if [[ -f "$ENV_FILE" ]]; then
     done < <(grep -v '^#' "$ENV_FILE" 2>/dev/null || true)
 fi
 
+# persist_llm_config writes LLM credentials to .env or shell rc, and syncs to skill config.
+persist_llm_config() {
+    local persist_choice="${1:-1}"
+    case "$persist_choice" in
+        2)
+            RC_FILE="$HOME/.zshrc"
+            { echo ""; echo "# video2md LLM 配置"; echo "export LLM_BASE_URL=\"$LLM_BASE_URL\""; echo "export LLM_API_KEY=\"$LLM_API_KEY\""; } >> "$RC_FILE"
+            info "已写入 $RC_FILE，当前会话请执行: source $RC_FILE"
+            ;;
+        3)
+            info "仅当前会话有效。手动设置: export LLM_BASE_URL=\"$LLM_BASE_URL\""
+            ;;
+        *)
+            if [[ ! -f "$ENV_FILE" ]]; then
+                echo "# video2md 环境配置" > "$ENV_FILE"
+                chmod 600 "$ENV_FILE"
+            fi
+            echo "LLM_BASE_URL=$LLM_BASE_URL" >> "$ENV_FILE"
+            echo "LLM_API_KEY=$LLM_API_KEY" >> "$ENV_FILE"
+            info "已写入 $ENV_FILE"
+            ;;
+    esac
+
+    export LLM_BASE_URL="$LLM_BASE_URL"
+    export LLM_API_KEY="$LLM_API_KEY"
+
+    if [[ -f "$SKILL_CONFIG" ]]; then
+        sed -i '' "s|api_key: \".*\"|api_key: \"$LLM_API_KEY\"|" "$SKILL_CONFIG"
+        sed -i '' "s|base_url: \".*\"|base_url: \"$LLM_BASE_URL\"|" "$SKILL_CONFIG"
+        sed -i '' "s|enabled: false|enabled: true|" "$SKILL_CONFIG"
+    fi
+    HAS_CHANGES=true
+    info "LLM 配置完成"
+}
+
 if [[ -n "$LLM_BASE_URL" && -n "$LLM_API_KEY" ]]; then
     ok "LLM 已配置（${LLM_BASE_URL}）"
+    persist_llm_config
 else
-    warn "LLM 未配置"
-    echo ""
-    input "LLM 用于优化转写文本为结构化 Markdown，需要 OpenAI 兼容接口。"
-    input "如暂不配置，可以留空，稍后通过 .env 文件补充。"
-    echo ""
-    input "中转 API 地址 (如 https://api.example.com/v1):"
-    read -r input_base_url
-    input "API Key (输入不可见):"
-    read -r -s input_api_key
-    echo ""
-
-    LLM_BASE_URL="${input_base_url:-$LLM_BASE_URL}"
-    LLM_API_KEY="${input_api_key:-$LLM_API_KEY}"
-
-    if [[ -n "$LLM_BASE_URL" && -n "$LLM_API_KEY" ]]; then
-        echo ""
-        input "持久化方式："
-        input "  1) 写入 .env 文件（推荐，项目级，不提交 Git）"
-        input "  2) 写入 ~/.zshrc（全局生效）"
-        input "  3) 仅当前会话有效"
-        read -r persist_choice
-        persist_choice="${persist_choice:-1}"
-
-        case "$persist_choice" in
-            2)
-                RC_FILE="$HOME/.zshrc"
-                { echo ""; echo "# video2md LLM 配置"; echo "export LLM_BASE_URL=\"$LLM_BASE_URL\""; echo "export LLM_API_KEY=\"$LLM_API_KEY\""; } >> "$RC_FILE"
-                info "已写入 $RC_FILE，当前会话请执行: source $RC_FILE"
-                ;;
-            3)
-                info "仅当前会话有效。手动设置: export LLM_BASE_URL=\"$LLM_BASE_URL\""
-                ;;
-            *)
-                if [[ ! -f "$ENV_FILE" ]]; then
-                    echo "# video2md 环境配置" > "$ENV_FILE"
-                    chmod 600 "$ENV_FILE"
-                fi
-                echo "LLM_BASE_URL=$LLM_BASE_URL" >> "$ENV_FILE"
-                echo "LLM_API_KEY=$LLM_API_KEY" >> "$ENV_FILE"
-                info "已写入 $ENV_FILE"
-                ;;
-        esac
-
-        export LLM_BASE_URL="$LLM_BASE_URL"
-        export LLM_API_KEY="$LLM_API_KEY"
-
-        # 同步到 skill 配置
-        if [[ -f "$SKILL_CONFIG" ]]; then
-            sed -i '' "s|api_key: \".*\"|api_key: \"$LLM_API_KEY\"|" "$SKILL_CONFIG"
-            sed -i '' "s|base_url: \".*\"|base_url: \"$LLM_BASE_URL\"|" "$SKILL_CONFIG"
-            sed -i '' "s|enabled: false|enabled: true|" "$SKILL_CONFIG"
-        fi
-        HAS_CHANGES=true
-        info "LLM 配置完成"
+    if $NON_INTERACTIVE; then
+        LLM_BASE_URL=""
+        LLM_API_KEY=""
+        persist_llm_config
     else
-        warn "LLM 配置跳过，后续可通过 .env 文件补充"
+        warn "LLM 未配置"
+        echo ""
+        input "LLM 用于优化转写文本为结构化 Markdown，需要 OpenAI 兼容接口。"
+        input "如暂不配置，可以留空，稍后通过 .env 文件补充。"
+        echo ""
+        input "中转 API 地址 (如 https://api.example.com/v1):"
+        read -r input_base_url
+        input "API Key (输入不可见):"
+        read -r -s input_api_key
+        echo ""
+
+        LLM_BASE_URL="${input_base_url:-$LLM_BASE_URL}"
+        LLM_API_KEY="${input_api_key:-$LLM_API_KEY}"
+
+        if [[ -n "$LLM_BASE_URL" && -n "$LLM_API_KEY" ]]; then
+            echo ""
+            input "持久化方式："
+            input "  1) 写入 .env 文件（推荐，项目级，不提交 Git）"
+            input "  2) 写入 ~/.zshrc（全局生效）"
+            input "  3) 仅当前会话有效"
+            read -r persist_choice
+            persist_choice="${persist_choice:-1}"
+            persist_llm_config "$persist_choice"
+        else
+            warn "LLM 配置跳过，后续可通过 .env 文件补充"
+        fi
     fi
 fi
 
@@ -313,6 +347,15 @@ echo ""
 echo -e "${BOLD}═══════════════════════════════════════════════${NC}"
 if $HAS_CHANGES; then
     echo -e "${GREEN}  video2md 环境安装完成！${NC}"
+    echo ""
+    if [[ ! -f "$ENV_FILE" ]]; then
+        echo -e "${YELLOW}  ⚠  .env 文件未创建${NC}"
+    else
+        echo -e "  ${CYAN}配置文件: $ENV_FILE${NC}"
+        echo -e "  ${CYAN}请编辑该文件，填写 LLM 中转地址和 API Key${NC}"
+        echo -e "  ${CYAN}  LLM_BASE_URL=https://api.example.com/v1${NC}"
+        echo -e "  ${CYAN}  LLM_API_KEY=sk-xxx${NC}"
+    fi
 else
     echo -e "${CYAN}  所有组件已就绪，无需额外操作${NC}"
 fi
