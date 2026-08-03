@@ -4,7 +4,7 @@ import (
 	"context"
 	"fmt"
 	"os"
-	"os/exec"
+	"runtime"
 	"strings"
 
 	"video2md/internal/service"
@@ -35,7 +35,7 @@ const (
 )
 
 // ResolveProvider validates explicit configuration. Automatic selection is
-// deferred until runtime so an installed MLX module always takes priority.
+// deferred until runtime because it is based on the host operating system.
 func ResolveProvider(cfg config.Config) (string, error) {
 	provider := strings.ToLower(strings.TrimSpace(cfg.ASR.Provider))
 	switch provider {
@@ -63,9 +63,10 @@ func NewAdapter(ctx context.Context, cfg config.Config) (Adapter, error) {
 	}
 }
 
-// SelectProvider applies the configured priority: an explicitly configured
-// faster-whisper model wins, otherwise MLX wins when its module is usable, and
-// qwen3-asr-rs is the portable default.
+// SelectProvider uses an explicitly configured provider when present. In auto
+// mode, macOS uses MLX, Linux uses qwen3-asr-rs, and other systems use
+// faster-whisper. Model settings configure their selected backend only; they
+// do not affect automatic provider selection.
 func SelectProvider(ctx context.Context, cfg config.Config) (string, error) {
 	provider, err := ResolveProvider(cfg)
 	if err != nil {
@@ -74,25 +75,18 @@ func SelectProvider(ctx context.Context, cfg config.Config) (string, error) {
 	if provider != "" && provider != "auto" {
 		return provider, nil
 	}
-	if fasterWhisperRequested(cfg) {
-		return ProviderFasterWhisper, nil
-	}
-	python := service.VenvBinary(cfg.Paths.VenvPath, "python")
-	if python == "" {
-		python = "python3"
-	}
-	if err := exec.CommandContext(ctx, python, "-c", "import mlx_qwen3_asr").Run(); err == nil {
-		return ProviderMLX, nil
-	}
-	return ProviderQwen3ASRRS, nil
+	return selectAutoProvider(runtime.GOOS), nil
 }
 
-func fasterWhisperRequested(cfg config.Config) bool {
-	if strings.TrimSpace(cfg.ASR.FasterWhisperModel) != "" {
-		return true
+func selectAutoProvider(goos string) string {
+	switch goos {
+	case "darwin":
+		return ProviderMLX
+	case "linux":
+		return ProviderQwen3ASRRS
+	default:
+		return ProviderFasterWhisper
 	}
-	model := strings.ToLower(strings.TrimSpace(cfg.ASR.Model))
-	return model == "faster-whisper" || strings.HasPrefix(model, "faster-whisper/")
 }
 
 // CheckRuntime reports a missing ASR dependency before any media is downloaded.

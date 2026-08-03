@@ -73,7 +73,7 @@ The following variables can be set in `.env` (auto-loaded) or exported directly:
 | `YTDLP_PROXY` | HTTP proxy for yt-dlp downloads |
 | `ASR_PROVIDER` | `auto`, `mlx-qwen3-asr`, `qwen3-asr-rs`, or `faster-whisper` |
 | `ASR_QWEN3_ASR_RS_MODEL_DIR` | Local Qwen3-ASR model directory for qwen3-asr-rs |
-| `ASR_FASTER_WHISPER_MODEL` | Set a model name to opt into faster-whisper |
+| `ASR_FASTER_WHISPER_MODEL` | Set the model used when faster-whisper is selected; does not affect `auto` provider selection |
 | `ASR_CPU_THREADS` | Optional faster-whisper CPU thread count; defaults to available cores |
 | `DOUYIN_COOKIE_MODE` | Cookie mode: `none`, `file`, or `browser` |
 | `DOUYIN_COOKIE_FILE` | Path to Netscape-format cookie file |

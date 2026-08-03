@@ -88,6 +88,7 @@ func Default() Config {
 		ASR: ASRConfig{
 			Provider:                 "auto",
 			Model:                    "Qwen/Qwen3-ASR-0.6B",
+			FasterWhisperModel:       "base",
 			Qwen3ASRRSCommand:        "skills/video2md/qwen3_asr_rs/asr",
 			Qwen3ASRRSModelDir:       "skills/video2md/qwen3_asr_rs/Qwen3-ASR-0.6B",
 			FasterWhisperComputeType: "int8",

@@ -1,6 +1,7 @@
 package asr
 
 import (
+	"context"
 	"testing"
 
 	"video2md/pkg/config"
@@ -40,13 +41,32 @@ func TestResolveProviderExplicit(t *testing.T) {
 	}
 }
 
-func TestFasterWhisperRequested(t *testing.T) {
+func TestSelectProviderUsesExplicitProvider(t *testing.T) {
 	cfg := config.Default()
-	if fasterWhisperRequested(cfg) {
-		t.Fatal("fasterWhisperRequested(default) = true, want false")
+	cfg.ASR.Provider = ProviderFasterWhisper
+	got, err := SelectProvider(context.Background(), cfg)
+	if err != nil {
+		t.Fatalf("SelectProvider() error = %v", err)
 	}
-	cfg.ASR.Model = "faster-whisper/base"
-	if !fasterWhisperRequested(cfg) {
-		t.Fatal("fasterWhisperRequested(faster-whisper model) = false, want true")
+	if got != ProviderFasterWhisper {
+		t.Fatalf("SelectProvider() = %q, want %q", got, ProviderFasterWhisper)
+	}
+}
+
+func TestSelectAutoProviderUsesHostOS(t *testing.T) {
+	tests := []struct {
+		goos string
+		want string
+	}{
+		{goos: "darwin", want: ProviderMLX},
+		{goos: "linux", want: ProviderQwen3ASRRS},
+		{goos: "windows", want: ProviderFasterWhisper},
+	}
+	for _, tt := range tests {
+		t.Run(tt.goos, func(t *testing.T) {
+			if got := selectAutoProvider(tt.goos); got != tt.want {
+				t.Fatalf("selectAutoProvider(%q) = %q, want %q", tt.goos, got, tt.want)
+			}
+		})
 	}
 }

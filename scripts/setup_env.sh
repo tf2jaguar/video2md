@@ -4,8 +4,8 @@ set -euo pipefail
 # ============================================================
 # video2md 环境安装脚本
 # 支持幂等运行：已完成的步骤自动跳过，可反复执行
-# 支持从项目根目录 scripts/setup_env.sh 或
-# skills/video2md/scripts/setup_env.sh 两种路径运行
+# 项目根目录开发环境安装脚本。Skill 的安装脚本位于
+# skills/video2md/scripts/setup_env.sh，两者的运行时目录相互独立。
 # ============================================================
 
 # ---------- 颜色输出 ----------
@@ -36,30 +36,23 @@ if [ ! -t 0 ]; then
   NON_INTERACTIVE=true
 fi
 
-# ---------- 路径检测 ----------
+# ---------- 项目路径 ----------
 SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
-SCRIPT_NAME=$(basename "${BASH_SOURCE[0]}")
-
-# 判断是从项目 scripts/ 还是从 skill 目录运行
-case "$SCRIPT_DIR" in
-    *skills/video2md/scripts)
-        SKILL_DIR=$(CDPATH= cd -- "$SCRIPT_DIR/.." && pwd)
-        PROJECT_ROOT=$(CDPATH= cd -- "$SKILL_DIR/../.." && pwd)
-        ;;
-    *)
-        PROJECT_ROOT=$(CDPATH= cd -- "$SCRIPT_DIR/.." && pwd)
-        SKILL_DIR="$PROJECT_ROOT/skills/video2md"
-        ;;
-esac
-
-SKILL_BINARY="$SKILL_DIR/dist/video2md"
-SKILL_CONFIG="$SKILL_DIR/assets/config.yaml"
-# Keep all runtime state inside the Skill. The runner changes into this
-# directory so the relative paths in assets/config.yaml resolve consistently.
-ENV_FILE="$SKILL_DIR/.env"
-VENV_PATH="${VENV_PATH:-$SKILL_DIR/.video2md_venv}"
+PROJECT_ROOT=$(CDPATH= cd -- "$SCRIPT_DIR/.." && pwd)
+PROJECT_BINARY="$PROJECT_ROOT/dist/video2md"
+PROJECT_CONFIG="$PROJECT_ROOT/configs/config.yaml"
+CONFIG_TEMPLATE="$PROJECT_ROOT/configs/config.yaml.example"
+ENV_FILE="$PROJECT_ROOT/.env"
+VENV_PATH="${VENV_PATH:-$PROJECT_ROOT/.video2md_venv}"
 PYTHON="${PYTHON:-python3}"
 HAS_CHANGES=false
+
+# The root CLI defaults to configs/config.yaml. Create a local, untracked
+# configuration from the example without affecting the bundled Skill config.
+if [[ ! -f "$PROJECT_CONFIG" && -f "$CONFIG_TEMPLATE" ]]; then
+    cp "$CONFIG_TEMPLATE" "$PROJECT_CONFIG"
+    HAS_CHANGES=true
+fi
 
 # Honor a previously saved backend choice without overriding environment
 # variables supplied for the current setup invocation.
@@ -75,19 +68,19 @@ if [[ -f "$ENV_FILE" ]]; then
 fi
 
 ASR_PROVIDER_REQUESTED="${ASR_PROVIDER:-auto}"
-ASR_FASTER_WHISPER_REQUESTED=false
-case "${ASR_MODEL:-}" in
-    faster-whisper|faster-whisper/*) ASR_FASTER_WHISPER_REQUESTED=true ;;
-esac
 case "$ASR_PROVIDER_REQUESTED" in
     auto|"")
-        if [[ -n "${ASR_FASTER_WHISPER_MODEL:-}" || "$ASR_FASTER_WHISPER_REQUESTED" == "true" ]]; then
-            ASR_PROVIDER="faster-whisper"
-        elif [[ "$(uname -s)" == "Darwin" && "$(uname -m)" == "arm64" ]]; then
+        case "$(uname -s)" in
+        Darwin)
             ASR_PROVIDER="mlx-qwen3-asr"
-        else
+            ;;
+        Linux)
             ASR_PROVIDER="qwen3-asr-rs"
-        fi
+            ;;
+        *)
+            ASR_PROVIDER="faster-whisper"
+            ;;
+        esac
         ;;
     *) ASR_PROVIDER="$ASR_PROVIDER_REQUESTED" ;;
 esac
@@ -273,7 +266,7 @@ fi
 
 # ---------- 3a. qwen3-asr-rs ----------
 if [[ "$ASR_PROVIDER" == "qwen3-asr-rs" ]]; then
-    QWEN3_ASR_RS_DIR="$SKILL_DIR/qwen3_asr_rs"
+    QWEN3_ASR_RS_DIR="$PROJECT_ROOT/qwen3_asr_rs"
     QWEN3_ASR_RS_BIN="$QWEN3_ASR_RS_DIR/asr"
     QWEN3_ASR_RS_MODEL="$QWEN3_ASR_RS_DIR/Qwen3-ASR-0.6B"
 
@@ -291,7 +284,7 @@ if [[ "$ASR_PROVIDER" == "qwen3-asr-rs" ]]; then
                 exit 1
                 ;;
         esac
-        QWEN3_ASR_RS_TMP=$(mktemp -d "$SKILL_DIR/.qwen3-asr-rs.XXXXXX")
+        QWEN3_ASR_RS_TMP=$(mktemp -d "$PROJECT_ROOT/.qwen3-asr-rs.XXXXXX")
         doing "下载 qwen3-asr-rs: $QWEN3_ASR_RS_ASSET"
         curl -fSL -o "$QWEN3_ASR_RS_TMP/$QWEN3_ASR_RS_ASSET.zip" "https://github.com/second-state/qwen3_asr_rs/releases/latest/download/$QWEN3_ASR_RS_ASSET.zip"
         unzip -q "$QWEN3_ASR_RS_TMP/$QWEN3_ASR_RS_ASSET.zip" -d "$QWEN3_ASR_RS_TMP"
@@ -324,33 +317,38 @@ fi
 echo ""
 echo -e "${BOLD}4. video2md 二进制${NC}"
 
-mkdir -p "$SKILL_DIR/dist"
+mkdir -p "$PROJECT_ROOT/dist"
 
 SOURCE_REBUILD_REQUIRED=false
-if [[ -x "$SKILL_BINARY" && -f "$PROJECT_ROOT/cmd/cli/main.go" ]] && \
-    find "$PROJECT_ROOT/cmd" "$PROJECT_ROOT/internal" "$PROJECT_ROOT/pkg" -name '*.go' -newer "$SKILL_BINARY" -print -quit | grep -q .; then
+if [[ -x "$PROJECT_BINARY" && -f "$PROJECT_ROOT/cmd/cli/main.go" ]] && \
+    find "$PROJECT_ROOT/cmd" "$PROJECT_ROOT/internal" "$PROJECT_ROOT/pkg" -name '*.go' -newer "$PROJECT_BINARY" -print -quit | grep -q .; then
     SOURCE_REBUILD_REQUIRED=true
 fi
 
-if [[ -x "$SKILL_BINARY" && "$SOURCE_REBUILD_REQUIRED" != "true" ]]; then
-    BIN_SIZE=$(stat -f%z "$SKILL_BINARY" 2>/dev/null | awk '{printf "%.1f MB", $1/1048576}' 2>/dev/null || echo "")
+if [[ -x "$PROJECT_BINARY" && "$SOURCE_REBUILD_REQUIRED" != "true" ]]; then
+    BIN_SIZE=$(stat -f%z "$PROJECT_BINARY" 2>/dev/null | awk '{printf "%.1f MB", $1/1048576}' 2>/dev/null || echo "")
     ok "二进制已就绪${BIN_SIZE:+ ($BIN_SIZE)}"
 else
     download_binary() {
-        local os arch url
+        local os arch suffix url
         os=$(uname -s | tr '[:upper:]' '[:lower:]')
+        suffix=""
+        case "$os" in
+            mingw*|msys*|cygwin*) os="windows"; suffix=".exe" ;;
+            windows) suffix=".exe" ;;
+        esac
         arch=$(uname -m)
         case "$arch" in
             x86_64)  arch="amd64" ;;
             aarch64|arm64) arch="arm64" ;;
         esac
-        local version="${VIDEO2MD_VERSION:-v0.1.0}"
+        local version="${VIDEO2MD_VERSION:-v0.2.0}"
         local repo="${VIDEO2MD_REPO:-https://github.com/tf2jaguar/video2md/releases}"
         if [[ -n "$repo" ]]; then
-            url="${repo}/download/${version}/video2md_${os}_${arch}"
+            url="${repo}/download/${version}/video2md_${os}_${arch}${suffix}"
             doing "从远程下载: $url"
-            if curl -fsSL "$url" -o "$SKILL_BINARY" 2>/dev/null; then
-                chmod 0755 "$SKILL_BINARY"
+            if curl -fsSL "$url" -o "$PROJECT_BINARY" 2>/dev/null; then
+                chmod 0755 "$PROJECT_BINARY"
                 return 0
             fi
             warn "远程下载失败"
@@ -360,15 +358,15 @@ else
 
     if [[ "$SOURCE_REBUILD_REQUIRED" == "true" ]]; then
         doing "检测到源码更新，重新编译 video2md..."
-        GOCACHE="${GOCACHE:-$SKILL_DIR/.gocache}" \
-            go build -trimpath -o "$SKILL_BINARY" "$PROJECT_ROOT/cmd/cli"
-        chmod 0755 "$SKILL_BINARY"
+        GOCACHE="${GOCACHE:-$PROJECT_ROOT/.gocache}" \
+            go build -trimpath -o "$PROJECT_BINARY" "$PROJECT_ROOT/cmd/cli"
+        chmod 0755 "$PROJECT_BINARY"
     elif ! download_binary; then
         if command -v go >/dev/null 2>&1; then
             doing "本地编译 video2md..."
-            GOCACHE="${GOCACHE:-$SKILL_DIR/.gocache}" \
-                go build -trimpath -o "$SKILL_BINARY" "$PROJECT_ROOT/cmd/cli"
-            chmod 0755 "$SKILL_BINARY"
+            GOCACHE="${GOCACHE:-$PROJECT_ROOT/.gocache}" \
+                go build -trimpath -o "$PROJECT_BINARY" "$PROJECT_ROOT/cmd/cli"
+            chmod 0755 "$PROJECT_BINARY"
         else
             error "无法获取 video2md 二进制"
             error "远程下载失败，请检查网络连接或安装 Go 后重试"
@@ -423,12 +421,12 @@ persist_llm_config() {
     export LLM_BASE_URL="$LLM_BASE_URL"
     export LLM_API_KEY="$LLM_API_KEY"
 
-    if [[ -f "$SKILL_CONFIG" ]]; then
+    if [[ -f "$PROJECT_CONFIG" ]]; then
         # -i.bak works on both BSD sed (macOS) and GNU sed (Linux).
-        sed -i.bak "s|api_key: \".*\"|api_key: \"$LLM_API_KEY\"|" "$SKILL_CONFIG"
-        sed -i.bak "s|base_url: \".*\"|base_url: \"$LLM_BASE_URL\"|" "$SKILL_CONFIG"
-        sed -i.bak "s|enabled: false|enabled: true|" "$SKILL_CONFIG"
-        rm -f "$SKILL_CONFIG.bak"
+        sed -i.bak "s|api_key: \".*\"|api_key: \"$LLM_API_KEY\"|" "$PROJECT_CONFIG"
+        sed -i.bak "s|base_url: \".*\"|base_url: \"$LLM_BASE_URL\"|" "$PROJECT_CONFIG"
+        sed -i.bak "s|enabled: false|enabled: true|" "$PROJECT_CONFIG"
+        rm -f "$PROJECT_CONFIG.bak"
     fi
     HAS_CHANGES=true
     info "LLM 配置完成"
@@ -492,7 +490,7 @@ fi
 echo -e "${BOLD}═══════════════════════════════════════════════${NC}"
 echo ""
 echo "运行方式:"
-echo "  $SKILL_DIR/scripts/run-video2md.sh \"<视频 URL 或本地文件>\""
+echo "  cd $PROJECT_ROOT && $PROJECT_BINARY -config $PROJECT_CONFIG -url \"<视频 URL 或本地文件>\""
 echo ""
 echo "选项:"
 echo "  -enable-llm=false    禁用 LLM 优化（仅输出原始转写）"

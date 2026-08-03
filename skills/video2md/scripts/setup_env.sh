@@ -75,19 +75,19 @@ if [[ -f "$ENV_FILE" ]]; then
 fi
 
 ASR_PROVIDER_REQUESTED="${ASR_PROVIDER:-auto}"
-ASR_FASTER_WHISPER_REQUESTED=false
-case "${ASR_MODEL:-}" in
-    faster-whisper|faster-whisper/*) ASR_FASTER_WHISPER_REQUESTED=true ;;
-esac
 case "$ASR_PROVIDER_REQUESTED" in
     auto|"")
-        if [[ -n "${ASR_FASTER_WHISPER_MODEL:-}" || "$ASR_FASTER_WHISPER_REQUESTED" == "true" ]]; then
-            ASR_PROVIDER="faster-whisper"
-        elif [[ "$(uname -s)" == "Darwin" && "$(uname -m)" == "arm64" ]]; then
+        case "$(uname -s)" in
+        Darwin)
             ASR_PROVIDER="mlx-qwen3-asr"
-        else
+            ;;
+        Linux)
             ASR_PROVIDER="qwen3-asr-rs"
-        fi
+            ;;
+        *)
+            ASR_PROVIDER="faster-whisper"
+            ;;
+        esac
         ;;
     *) ASR_PROVIDER="$ASR_PROVIDER_REQUESTED" ;;
 esac
@@ -337,17 +337,22 @@ if [[ -x "$SKILL_BINARY" && "$SOURCE_REBUILD_REQUIRED" != "true" ]]; then
     ok "二进制已就绪${BIN_SIZE:+ ($BIN_SIZE)}"
 else
     download_binary() {
-        local os arch url
+        local os arch suffix url
         os=$(uname -s | tr '[:upper:]' '[:lower:]')
+        suffix=""
+        case "$os" in
+            mingw*|msys*|cygwin*) os="windows"; suffix=".exe" ;;
+            windows) suffix=".exe" ;;
+        esac
         arch=$(uname -m)
         case "$arch" in
             x86_64)  arch="amd64" ;;
             aarch64|arm64) arch="arm64" ;;
         esac
-        local version="${VIDEO2MD_VERSION:-v0.1.0}"
+        local version="${VIDEO2MD_VERSION:-v0.2.0}"
         local repo="${VIDEO2MD_REPO:-https://github.com/tf2jaguar/video2md/releases}"
         if [[ -n "$repo" ]]; then
-            url="${repo}/download/${version}/video2md_${os}_${arch}"
+            url="${repo}/download/${version}/video2md_${os}_${arch}${suffix}"
             doing "从远程下载: $url"
             if curl -fsSL "$url" -o "$SKILL_BINARY" 2>/dev/null; then
                 chmod 0755 "$SKILL_BINARY"
