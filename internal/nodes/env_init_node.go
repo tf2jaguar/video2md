@@ -4,9 +4,9 @@ import (
 	"context"
 	"os"
 	"os/exec"
-	"runtime"
 	"strings"
 
+	"video2md/internal/adapters/asr"
 	"video2md/internal/graph"
 	"video2md/internal/service"
 )
@@ -18,12 +18,6 @@ func InitEnvironment(ctx context.Context, in *graph.Context) (*graph.Context, er
 		return out, nil
 	}
 
-	if runtime.GOARCH != "arm64" {
-		out.AddWarning("当前架构为 %s，Qwen3-ASR MLX 在 Apple Silicon 上性能最佳", runtime.GOARCH)
-	}
-	if runtime.GOARCH == "arm64" {
-		os.Setenv("PATH", "/opt/homebrew/bin:"+os.Getenv("PATH"))
-	}
 	if out.Config.Env.UseHFMirror {
 		os.Setenv("HF_ENDPOINT", out.Config.Env.HFEndpoint)
 	}
@@ -38,6 +32,11 @@ func InitEnvironment(ctx context.Context, in *graph.Context) (*graph.Context, er
 	if err := service.CheckPythonVersion(ctx, "python3"); err != nil {
 		return nil, err
 	}
+	provider, err := asr.CheckRuntime(ctx, out.Config)
+	if err != nil {
+		return nil, err
+	}
+	out.AddWarning("ASR provider: %s", provider)
 
 	if _, err := exec.LookPath("ffmpeg"); err != nil {
 		out.AddWarning("ffmpeg 未找到，请通过 scripts/setup_env.sh 安装或手动安装: brew install ffmpeg")

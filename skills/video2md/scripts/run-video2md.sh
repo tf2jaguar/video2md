@@ -36,12 +36,21 @@ if [[ ! -f "$default_config" ]]; then
   exit 1
 fi
 
-# Load .env file if present (for LLM_API_KEY, LLM_BASE_URL, etc.)
-env_file=$(CDPATH= cd -- "$skill_root/.." && pwd)/.env
+# Load the Skill-local .env file if present (for LLM_API_KEY, LLM_BASE_URL, etc.)
+env_file="$skill_root/.env"
 if [[ -f "$env_file" ]]; then
   set -a
   source "$env_file"
   set +a
 fi
 
+# Resolve a caller-relative local file before changing directories. URLs and
+# share text remain untouched.
+if [[ -f "$source_input" ]]; then
+  source_input="$(CDPATH= cd -- "$(dirname -- "$source_input")" && pwd)/$(basename -- "$source_input")"
+fi
+
+# All relative paths in the bundled configuration must resolve inside the
+# Skill, not the directory from which an agent happens to invoke this script.
+cd "$skill_root"
 exec "$binary_path" -config "$default_config" -url "$source_input" "$@"

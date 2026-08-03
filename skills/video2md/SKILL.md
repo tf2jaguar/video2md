@@ -18,7 +18,7 @@ The script will:
 
 1. Check Python 3.10+ and ffmpeg
 2. Enable Chinese mirror by default (can be overridden via `USE_TSINGHUA`)
-3. Create a Python virtual environment and install yt-dlp, mlx-qwen3-asr
+3. Create a virtual environment inside the Skill, install yt-dlp, and install the selected ASR backend
 4. Download the prebuilt `video2md` binary (or compile locally if download fails)
 5. Create `.env` file with LLM configuration (empty if not pre-configured)
 6. Sync configuration to `assets/config.yaml`
@@ -28,12 +28,12 @@ those steps immediately, showing "所有组件已就绪" when everything is read
 
 ### After installation
 
-The script creates a `.env` file at the project root. **Tell the user** to edit
+The script creates a `.env` file inside the Skill directory. **Tell the user** to edit
 this file and fill in their LLM API endpoint and key:
 
 ```bash
 # The .env file is located at:
-# <project-root>/.env
+# <skill-directory>/.env
 #
 # Open it and fill in:
 LLM_BASE_URL=https://api.example.com/v1
@@ -71,6 +71,10 @@ The following variables can be set in `.env` (auto-loaded) or exported directly:
 | `LLM_API_KEY` | API key for the LLM endpoint |
 | `LLM_MODEL` | Model name (default: deepseek-v4-flash) |
 | `YTDLP_PROXY` | HTTP proxy for yt-dlp downloads |
+| `ASR_PROVIDER` | `auto`, `mlx-qwen3-asr`, `qwen3-asr-rs`, or `faster-whisper` |
+| `ASR_QWEN3_ASR_RS_MODEL_DIR` | Local Qwen3-ASR model directory for qwen3-asr-rs |
+| `ASR_FASTER_WHISPER_MODEL` | Set a model name to opt into faster-whisper |
+| `ASR_CPU_THREADS` | Optional faster-whisper CPU thread count; defaults to available cores |
 | `DOUYIN_COOKIE_MODE` | Cookie mode: `none`, `file`, or `browser` |
 | `DOUYIN_COOKIE_FILE` | Path to Netscape-format cookie file |
 | `DOUYIN_COOKIES_FROM_BROWSER` | Browser name for cookie extraction |
@@ -104,12 +108,12 @@ Append only the options needed for the request:
 -config PATH           Use a non-default configuration file.
 ```
 
-Honor the bundled safe configuration when the user does not specify an option. Environment variables may provide LLM, Cookie, proxy, cache, output, and virtual-environment settings. Relative paths are interpreted from the caller's current working directory.
+Honor the bundled safe configuration when the user does not specify an option. Environment variables may provide LLM, Cookie, proxy, cache, output, and virtual-environment settings. The runner executes from the Skill directory, so all default relative paths remain within the Skill.
 
 ## Handle failures safely
 
 - If the executable is missing or incompatible with the current OS/CPU, tell the user to run `scripts/setup_env.sh` from the skill directory. Do not compile it at runtime; request the matching prebuilt Skill package.
-- If runtime dependencies are missing, report the exact dependency. This build targets Apple Silicon macOS and requires Python 3.10+ and ffmpeg. First use may install Python packages and download the ASR model according to the bundled configuration.
+- If runtime dependencies are missing, report the exact dependency. Automatic priority is a usable MLX module, then the bundled `qwen3-asr-rs` CLI and Qwen3-ASR 0.6B model; faster-whisper is only selected explicitly. All backends require ffmpeg. First use may install Python packages or download the ASR model according to the bundled configuration.
 - If Douyin or TikTok reports fresh-cookie, login, CAPTCHA, region, or access errors, explain that the platform blocked retrieval. Use the existing browser/file Cookie environment variables or project configuration; never ask the user to paste Cookie secrets into chat and never print configuration contents.
 - Do not attempt to bypass DRM, private content, paywalls, or access controls.
 - Do not expose signed media URLs, Cookie values, API keys, or other secrets in the response.

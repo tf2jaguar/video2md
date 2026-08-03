@@ -19,9 +19,16 @@ type Config struct {
 }
 
 type ASRConfig struct {
-	Model      string `yaml:"model"`
-	Language   string `yaml:"language"`
-	RetryTimes int    `yaml:"retry_times"`
+	Provider                 string `yaml:"provider"`
+	Model                    string `yaml:"model"`
+	Qwen3ASRRSCommand        string `yaml:"qwen3_asr_rs_command"`
+	Qwen3ASRRSModelDir       string `yaml:"qwen3_asr_rs_model_dir"`
+	FasterWhisperModel       string `yaml:"faster_whisper_model"`
+	FasterWhisperComputeType string `yaml:"faster_whisper_compute_type"`
+	FasterWhisperScript      string `yaml:"faster_whisper_script"`
+	CPUThreads               int    `yaml:"cpu_threads"`
+	Language                 string `yaml:"language"`
+	RetryTimes               int    `yaml:"retry_times"`
 }
 
 type PathsConfig struct {
@@ -79,9 +86,14 @@ type CookieConfig struct {
 func Default() Config {
 	return Config{
 		ASR: ASRConfig{
-			Model:      "Qwen/Qwen3-ASR-0.6B",
-			Language:   "auto",
-			RetryTimes: 1,
+			Provider:                 "auto",
+			Model:                    "Qwen/Qwen3-ASR-0.6B",
+			Qwen3ASRRSCommand:        "skills/video2md/qwen3_asr_rs/asr",
+			Qwen3ASRRSModelDir:       "skills/video2md/qwen3_asr_rs/Qwen3-ASR-0.6B",
+			FasterWhisperComputeType: "int8",
+			FasterWhisperScript:      "scripts/transcribe_faster_whisper.py",
+			Language:                 "auto",
+			RetryTimes:               1,
 		},
 		Paths: PathsConfig{
 			OutputDir: "./data/transcripts",
@@ -131,6 +143,13 @@ func (c Config) Validate() error {
 	}
 	if c.ASR.RetryTimes < 0 || c.ASR.RetryTimes > 5 {
 		errs = append(errs, "asr.retry_times must be between 0 and 5")
+	}
+	provider := strings.ToLower(strings.TrimSpace(c.ASR.Provider))
+	if provider != "" && provider != "auto" && provider != "mlx-qwen3-asr" && provider != "qwen3-asr-rs" && provider != "faster-whisper" {
+		errs = append(errs, "asr.provider must be auto, mlx-qwen3-asr, qwen3-asr-rs, or faster-whisper")
+	}
+	if c.ASR.CPUThreads < 0 || c.ASR.CPUThreads > 128 {
+		errs = append(errs, "asr.cpu_threads must be between 0 and 128")
 	}
 	if c.LLM.RetryTimes < 0 || c.LLM.RetryTimes > 5 {
 		errs = append(errs, "llm.retry_times must be between 0 and 5")
@@ -226,8 +245,29 @@ func loadDotenv(path string) {
 }
 
 func applyEnv(cfg *Config) {
+	if v := os.Getenv("ASR_PROVIDER"); v != "" {
+		cfg.ASR.Provider = v
+	}
 	if v := os.Getenv("ASR_MODEL"); v != "" {
 		cfg.ASR.Model = v
+	}
+	if v := os.Getenv("ASR_QWEN3_ASR_RS_COMMAND"); v != "" {
+		cfg.ASR.Qwen3ASRRSCommand = v
+	}
+	if v := os.Getenv("ASR_QWEN3_ASR_RS_MODEL_DIR"); v != "" {
+		cfg.ASR.Qwen3ASRRSModelDir = v
+	}
+	if v := os.Getenv("ASR_FASTER_WHISPER_MODEL"); v != "" {
+		cfg.ASR.FasterWhisperModel = v
+	}
+	if v := os.Getenv("ASR_FASTER_WHISPER_COMPUTE_TYPE"); v != "" {
+		cfg.ASR.FasterWhisperComputeType = v
+	}
+	if v := os.Getenv("ASR_FASTER_WHISPER_SCRIPT"); v != "" {
+		cfg.ASR.FasterWhisperScript = v
+	}
+	if v := os.Getenv("ASR_CPU_THREADS"); v != "" {
+		cfg.ASR.CPUThreads = parseInt(v, cfg.ASR.CPUThreads)
 	}
 	if v := os.Getenv("ASR_LANGUAGE"); v != "" {
 		cfg.ASR.Language = v
@@ -247,9 +287,9 @@ func applyEnv(cfg *Config) {
 	if v := os.Getenv("HF_ENDPOINT"); v != "" {
 		cfg.Env.HFEndpoint = v
 	}
-		if v := os.Getenv("SKIP_CHECKS"); v != "" {
-			cfg.Env.SkipChecks = parseBool(v, cfg.Env.SkipChecks)
-		}
+	if v := os.Getenv("SKIP_CHECKS"); v != "" {
+		cfg.Env.SkipChecks = parseBool(v, cfg.Env.SkipChecks)
+	}
 	if v := os.Getenv("ENABLE_LLM_PROCESS"); v != "" {
 		cfg.LLM.Enabled = parseBool(v, cfg.LLM.Enabled)
 	}

@@ -1,5 +1,12 @@
 asr:
+  provider: auto
   model: Qwen/Qwen3-ASR-0.6B
+  qwen3_asr_rs_command: skills/video2md/qwen3_asr_rs/asr
+  qwen3_asr_rs_model_dir: skills/video2md/qwen3_asr_rs/Qwen3-ASR-0.6B
+  faster_whisper_model: ""
+  faster_whisper_compute_type: int8
+  faster_whisper_script: scripts/transcribe_faster_whisper.py
+  cpu_threads: 0
   language: auto
   retry_times: 1
 

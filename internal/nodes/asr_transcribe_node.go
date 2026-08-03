@@ -23,7 +23,10 @@ func TranscribeASR(ctx context.Context, in *graph.Context) (*graph.Context, erro
 		return out, nil
 	}
 
-	adapter := asr.NewQwen3MLX(out.Config)
+	adapter, err := asr.NewAdapter(ctx, out.Config)
+	if err != nil {
+		return nil, err
+	}
 	result, err := adapter.Transcribe(ctx, asr.Request{
 		AudioPath:  out.Audio.AudioPath,
 		ResourceID: out.Task.ResourceID,

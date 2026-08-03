@@ -31,7 +31,7 @@ flowchart TB
     NODES --> CONFIG[配置与日志: pkg/config, pkg/logger]
 
     ADAPTERS --> YTDLP[yt-dlp + ffmpeg]
-    ADAPTERS --> ASR[Qwen3-ASR MLX]
+    ADAPTERS --> ASR[ASR provider: MLX, qwen3-asr-rs, or faster-whisper]
     ADAPTERS --> LLM[OpenAI-compatible API]
     SERVICES --> FILES[本地文件缓存与输出目录]
 ```
@@ -43,7 +43,7 @@ flowchart TB
 | 装配 | `internal/app/workflow.go` | 装配主图节点和音频获取子图。 |
 | 编排 | `internal/graph` | 定义强类型 `Context`、主 DAG、子图、分支与节点级重试。 |
 | 节点 | `internal/nodes` | 解析输入、初始化环境、音频获取、ASR、LLM 优化、结果校验。 |
-| 适配器 | `internal/adapters` | 本地媒体、yt-dlp、Qwen3-ASR MLX、OpenAI-compatible LLM 的实现。 |
+| 适配器 | `internal/adapters` | 本地媒体、yt-dlp、平台选择的 ASR 后端、OpenAI-compatible LLM 的实现。 |
 | 服务与基础能力 | `internal/service`、`pkg` | 文件缓存、命令执行与脱敏、ffmpeg、元数据、配置、日志、重试。 |
 
 工作流使用 `graph.Context` 在节点间传递任务、音频、转写、优化结果和 warning。节点返回新的上下文副本，编排逻辑集中在 `internal/graph`，但个别节点仍按自身职责决定可重试或不可重试错误。
@@ -56,9 +56,9 @@ flowchart TB
 主图节点顺序如下：
 
 1. 输入解析：识别本地文件、YouTube、抖音、TikTok、Bilibili 或未知 yt-dlp 资源；分享文案只提取第一个 URL。
-2. 环境初始化：创建输出和缓存目录，检查 Python，按配置创建虚拟环境、安装 Python 包，并在缺少 ffmpeg 时可调用 Homebrew 安装。
+2. 环境初始化：创建输出和缓存目录，检查 Python、虚拟环境和选定的 ASR 模块；依赖由 Skill 安装脚本预装。
 3. 音频获取子图：解析真实资源、检查缓存、获取音频或完整视频，并统一得到 MP3 与元数据。
-4. ASR：调用 `mlx_qwen3_asr` 生成文本，已有非空转写文件则跳过。
+4. ASR：按优先级选择 MLX、qwen3-asr-rs 或显式配置的 faster-whisper 生成文本，已有非空转写文件则跳过。
 5. LLM 优化：仅在 `llm.enabled=true` 时执行；失败时保留原始转写并记为 warning。
 6. 输出：校验转写产物存在并记录完成时间。
 
@@ -180,7 +180,7 @@ Douyin 的正常音频获取会额外使用 `--keep-video --force-overwrites`。
 
 ### 7.1 ASR
 
-`asr_transcribe` 使用 Qwen3-ASR MLX 适配器，并按平台和资源 ID 缓存原始转写文本。ASR 在 `cache_dir/asr_workspaces/<platform>_<resource_id>` 中生成 TXT，再将本次生成的非空文件归一到转写缓存路径。当前实现以 Apple Silicon 本机为主要运行环境；部署到 Linux 容器、多机、多 GPU 或高并发环境时，应保留 ASR 接口并新增对应的推理服务适配器。
+`asr_transcribe` 按 `asr.provider` 选择 ASR 适配器。自动模式会优先探测可用的 Qwen3-ASR MLX 模块，再使用 Skill 内的 `qwen3-asr-rs` CLI 和 Qwen3-ASR 0.6B 本地模型；用户显式设置 faster-whisper 后才选用其 Python launcher。三个后端都会归一写入相同的转写缓存路径。
 
 ### 7.2 LLM 与 Markdown 产物
 
@@ -202,7 +202,7 @@ Douyin 的正常音频获取会额外使用 `--keep-video --force-overwrites`。
 
 ## 8. 运行时依赖与发布建议
 
-当前 `env_init` 会检查 Python 3、创建虚拟环境，并可在运行时安装 `yt-dlp[default,curl-cffi]`、`mlx-qwen3-asr` 与 `httpx[socks]`；缺少 ffmpeg 时也可尝试 `brew install ffmpeg`。该行为适合个人 macOS CLI 首次使用，不适合作为生产部署方式。
+当前 `env_init` 只检查 Python、ffmpeg、虚拟环境和已选择的 ASR 后端。安装脚本会在 Skill 目录创建虚拟环境，并按需安装 MLX/faster-whisper，或下载带 libtorch 的 `qwen3-asr-rs` Linux 发行物和 Qwen3-ASR 0.6B 模型。Linux 缺少后端时会在下载媒体前直接给出安装命令。
 
 生产或团队环境建议：
 
@@ -252,7 +252,7 @@ internal/
   nodes/                      各阶段业务节点
   adapters/
     downloader/               Local 与统一 YTDLP 适配器
-    asr/                      Qwen3-ASR MLX 适配器
+    asr/                      MLX、qwen3-asr-rs 与 faster-whisper ASR 适配器
     llm/                      OpenAI-compatible 适配器
   service/                    缓存、命令、脱敏、ffmpeg、文件与元数据
 pkg/

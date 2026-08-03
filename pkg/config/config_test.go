@@ -67,6 +67,20 @@ func TestConfigValidateInvalidRetryTimes(t *testing.T) {
 	}
 }
 
+func TestConfigValidateASRProviderAndCPUThreads(t *testing.T) {
+	cfg := Default()
+	cfg.ASR.Provider = "unsupported"
+	if err := cfg.Validate(); err == nil {
+		t.Fatal("Validate() error = nil, want invalid provider error")
+	}
+
+	cfg = Default()
+	cfg.ASR.CPUThreads = -1
+	if err := cfg.Validate(); err == nil {
+		t.Fatal("Validate() error = nil, want invalid CPU threads error")
+	}
+}
+
 func TestConfigValidateInvalidCookieMode(t *testing.T) {
 	cfg := Default()
 	cfg.Download.YTDLP.Cookies.Douyin.Mode = "invalid"
