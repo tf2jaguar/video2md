@@ -6,6 +6,7 @@ import (
 	"video2md/internal/adapters/llm"
 	"video2md/internal/graph"
 	"video2md/internal/service"
+	"video2md/pkg/logger"
 )
 
 func OptimizeWithLLM(ctx context.Context, in *graph.Context) (*graph.Context, error) {
@@ -36,6 +37,9 @@ func OptimizeWithLLM(ctx context.Context, in *graph.Context) (*graph.Context, er
 		OutputPath:     out.Optimization.MarkdownPath,
 	})
 	if err != nil {
+		logger.FromContext(ctx).Error("llm optimization failed, skipping markdown output", map[string]any{
+			"error": err.Error(),
+		})
 		out.AddWarning("LLM 优化失败，已降级保留原始转写: %v", err)
 		out.Optimization.MarkdownPath = ""
 		return out, nil

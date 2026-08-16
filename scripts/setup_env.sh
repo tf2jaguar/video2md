@@ -4,8 +4,7 @@ set -euo pipefail
 # ============================================================
 # video2md 环境安装脚本
 # 支持幂等运行：已完成的步骤自动跳过，可反复执行
-# 项目根目录开发环境安装脚本。Skill 的安装脚本位于
-# skills/video2md/scripts/setup_env.sh，两者的运行时目录相互独立。
+# 项目根目录 CLI 运行环境安装脚本。
 # ============================================================
 
 # ---------- 颜色输出 ----------
@@ -48,7 +47,7 @@ PYTHON="${PYTHON:-python3}"
 HAS_CHANGES=false
 
 # The root CLI defaults to configs/config.yaml. Create a local, untracked
-# configuration from the example without affecting the bundled Skill config.
+# configuration from the example without modifying the tracked template.
 if [[ ! -f "$PROJECT_CONFIG" && -f "$CONFIG_TEMPLATE" ]]; then
     cp "$CONFIG_TEMPLATE" "$PROJECT_CONFIG"
     HAS_CHANGES=true
@@ -458,7 +457,7 @@ else
         if [[ -n "$LLM_BASE_URL" && -n "$LLM_API_KEY" ]]; then
             echo ""
             input "持久化方式："
-            input "  1) 写入 Skill 内 .env 文件（推荐，不提交 Git）"
+            input "  1) 写入仓库根目录 .env 文件（推荐，不提交 Git）"
             input "  2) 写入 ~/.zshrc（全局生效）"
             input "  3) 仅当前会话有效"
             read -r persist_choice

@@ -2,7 +2,9 @@ package llm
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
@@ -14,6 +16,17 @@ import (
 	"video2md/pkg/config"
 	"video2md/pkg/logger"
 )
+
+const llmRetryCount = 6
+
+var llmRetryBackoffs = []time.Duration{
+	time.Second,
+	2 * time.Second,
+	4 * time.Second,
+	8 * time.Second,
+	16 * time.Second,
+	32 * time.Second,
+}
 
 type OpenAICompatible struct {
 	cfg config.Config
@@ -54,43 +67,82 @@ func (a *OpenAICompatible) Optimize(ctx context.Context, req Request) (Result, e
 		schema.UserMessage(buildPrompt(transcript)),
 	}
 
-	attempts := 2
-	var lastErr error
-	var result Result
-	for attempt := 0; attempt < attempts; attempt++ {
-		resp, callErr := model.Generate(ctx, messages)
-		if callErr != nil {
-			lastErr = callErr
-			logger.FromContext(ctx).Warn("llm call failed, retrying", map[string]any{
-				"attempt": attempt + 1,
-				"error":   callErr.Error(),
-			})
-			if attempt+1 < attempts {
-				select {
-				case <-ctx.Done():
-					return Result{}, ctx.Err()
-				case <-time.After(time.Duration(attempt+1) * time.Second):
-				}
-			}
-			continue
-		}
-		content := strings.TrimSpace(resp.Content)
-		if content == "" {
-			lastErr = fmt.Errorf("LLM response is empty")
-			continue
-		}
-		if err := os.WriteFile(req.OutputPath, []byte(content), 0o644); err != nil {
-			return Result{}, err
-		}
-		result = Result{MarkdownPath: req.OutputPath}
-		if resp.ResponseMeta != nil && resp.ResponseMeta.Usage != nil {
-			result.PromptTokens = resp.ResponseMeta.Usage.PromptTokens
-			result.CompletionTokens = resp.ResponseMeta.Usage.CompletionTokens
-			result.TotalTokens = resp.ResponseMeta.Usage.TotalTokens
-		}
-		return result, nil
+	resp, err := generateWithRetry(ctx, func(ctx context.Context) (*schema.Message, error) {
+		return model.Generate(ctx, messages)
+	}, sleepWithContext)
+	if err != nil {
+		return Result{}, err
 	}
-	return Result{}, lastErr
+
+	content := strings.TrimSpace(resp.Content)
+	if content == "" {
+		return Result{}, fmt.Errorf("LLM response is empty")
+	}
+	if err := os.WriteFile(req.OutputPath, []byte(content), 0o644); err != nil {
+		return Result{}, err
+	}
+	result := Result{MarkdownPath: req.OutputPath}
+	if resp.ResponseMeta != nil && resp.ResponseMeta.Usage != nil {
+		result.PromptTokens = resp.ResponseMeta.Usage.PromptTokens
+		result.CompletionTokens = resp.ResponseMeta.Usage.CompletionTokens
+		result.TotalTokens = resp.ResponseMeta.Usage.TotalTokens
+	}
+	return result, nil
+}
+
+type generateFunc func(context.Context) (*schema.Message, error)
+type sleepFunc func(context.Context, time.Duration) error
+
+func generateWithRetry(ctx context.Context, generate generateFunc, sleep sleepFunc) (*schema.Message, error) {
+	log := logger.FromContext(ctx)
+	var lastErr error
+	for attempt := 1; attempt <= llmRetryCount+1; attempt++ {
+		resp, err := generate(ctx)
+		if err == nil {
+			return resp, nil
+		}
+		lastErr = err
+		if !isRetryableLLMStatus(err) || attempt > llmRetryCount {
+			return nil, err
+		}
+		delay := llmRetryBackoffs[attempt-1]
+		log.Warn("llm call failed, retrying with exponential backoff", map[string]any{
+			"attempt":     attempt,
+			"retry":       attempt,
+			"max_retries": llmRetryCount,
+			"delay_ms":    delay.Milliseconds(),
+			"status":      llmHTTPStatus(err),
+			"error":       err.Error(),
+		})
+		if err := sleep(ctx, delay); err != nil {
+			return nil, err
+		}
+	}
+	return nil, lastErr
+}
+
+func sleepWithContext(ctx context.Context, delay time.Duration) error {
+	timer := time.NewTimer(delay)
+	defer timer.Stop()
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-timer.C:
+		return nil
+	}
+}
+
+func isRetryableLLMStatus(err error) bool {
+	status := llmHTTPStatus(err)
+	return status == http.StatusTooManyRequests || (status >= http.StatusInternalServerError && status < 600)
+}
+
+func llmHTTPStatus(err error) int {
+	var apiErr *openai.APIError
+	if errors.As(err, &apiErr) {
+		return apiErr.HTTPStatusCode
+	}
+	return 0
 }
 
 func buildPrompt(rawText string) string {

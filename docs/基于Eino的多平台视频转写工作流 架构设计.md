@@ -180,7 +180,7 @@ Douyin 的正常音频获取会额外使用 `--keep-video --force-overwrites`。
 
 ### 7.1 ASR
 
-`asr_transcribe` 按 `asr.provider` 选择 ASR 适配器。自动模式会优先探测可用的 Qwen3-ASR MLX 模块，再使用 Skill 内的 `qwen3-asr-rs` CLI 和 Qwen3-ASR 0.6B 本地模型；用户显式设置 faster-whisper 后才选用其 Python launcher。三个后端都会归一写入相同的转写缓存路径。
+`asr_transcribe` 按 `asr.provider` 选择 ASR 适配器。自动模式会优先探测可用的 Qwen3-ASR MLX 模块，再使用仓库根目录的 `qwen3-asr-rs` CLI 和 Qwen3-ASR 0.6B 本地模型；用户显式设置 faster-whisper 后才选用其 Python launcher。三个后端都会归一写入相同的转写缓存路径。
 
 ### 7.2 LLM 与 Markdown 产物
 

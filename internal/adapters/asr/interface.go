@@ -103,10 +103,10 @@ func CheckRuntime(ctx context.Context, cfg config.Config) (string, error) {
 			return "", fmt.Errorf("ASR provider %s requires command and model directory configuration", provider)
 		}
 		if _, err := os.Stat(command); err != nil {
-			return "", fmt.Errorf("ASR provider %s executable not found at %s; run skills/video2md/scripts/setup_env.sh --non-interactive: %w", provider, command, err)
+			return "", fmt.Errorf("ASR provider %s executable not found at %s; run scripts/setup_env.sh --non-interactive: %w", provider, command, err)
 		}
 		if _, err := os.Stat(modelDir); err != nil {
-			return "", fmt.Errorf("ASR provider %s model not found at %s; run skills/video2md/scripts/setup_env.sh --non-interactive: %w", provider, modelDir, err)
+			return "", fmt.Errorf("ASR provider %s model not found at %s; run scripts/setup_env.sh --non-interactive: %w", provider, modelDir, err)
 		}
 		return provider, nil
 	case ProviderFasterWhisper:
@@ -128,7 +128,7 @@ func CheckRuntime(ctx context.Context, cfg config.Config) (string, error) {
 		python = "python3"
 	}
 	if err := service.RunCommand(ctx, "", python, "-c", "import "+module); err != nil {
-		return "", fmt.Errorf("ASR provider %s is unavailable; run skills/video2md/scripts/setup_env.sh --non-interactive: %w", provider, err)
+		return "", fmt.Errorf("ASR provider %s is unavailable; run scripts/setup_env.sh --non-interactive: %w", provider, err)
 	}
 	return provider, nil
 }

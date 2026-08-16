@@ -13,6 +13,12 @@ func TestDefaultDataDirectories(t *testing.T) {
 	if cfg.Paths.VenvPath != "./.video2md_venv" {
 		t.Fatalf("VenvPath = %s", cfg.Paths.VenvPath)
 	}
+	if cfg.ASR.Qwen3ASRRSCommand != "qwen3_asr_rs/asr" {
+		t.Fatalf("Qwen3ASRRSCommand = %s", cfg.ASR.Qwen3ASRRSCommand)
+	}
+	if cfg.ASR.Qwen3ASRRSModelDir != "qwen3_asr_rs/Qwen3-ASR-0.6B" {
+		t.Fatalf("Qwen3ASRRSModelDir = %s", cfg.ASR.Qwen3ASRRSModelDir)
+	}
 }
 
 func TestDefaultYTDLPConfig(t *testing.T) {

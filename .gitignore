@@ -4,10 +4,10 @@
 .video2md_venv/
 .youtube_asr_venv/
 data/
+qwen3_asr_rs/
+.qwen3-asr-rs.*/
 youtube_asr_cache/
 youtube_transcripts/
 configs/config.yaml
 .env
 dist
-!skills/video2md/dist/
-!skills/video2md/dist/video2md
