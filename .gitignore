@@ -4,6 +4,7 @@
 .video2md_venv/
 .youtube_asr_venv/
 data/
+!data/reorg_by_month.sh
 qwen3_asr_rs/
 .qwen3-asr-rs.*/
 youtube_asr_cache/
